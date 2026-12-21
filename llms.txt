@@ -16,3 +16,15 @@ This file describes the repository itself, for language models and agents.
 - Other libraries' rows (party, address, file) are named by id only: `WORK_OUTSIDE_REFERENCES`.
 - `createTestWorkDatabase()` gives PGlite in memory with the tables and stand-in account tables.
 - Values: `WorkOptions` (currency, prices with or without tax, time zone, numbering), `WorkRefusal`, `nextNumber`, `setSequence`.
+Pure functions (no database, no clock: "today" is passed in; dates are `yyyy-mm-dd` in the company's time zone):
+
+- `task-state`: `readTaskState(facts)` → canceled | finished | on-hold | started | blocked | scheduled | ready; `availableDate(dates)`; types `Blocker`, `TaskState`.
+- `task-transition`: `checkTaskTransition(state, start | finish | hold | resume | reopen | cancel)` → null or a refusal (`task-blocked`…); `TASK_TRANSITIONS`.
+- `quotation-state`: `readQuotationState(facts)`, `checkQuotationTransition(state, send | accept | decline | expire | withdraw | extend)`.
+- `job-state`: `readJobState(facts)` → canceled | closed | delivered | in-progress | booked | accepted | quoted | draft.
+- `item-state`: `readItemState({ canceled, pendingChange, taskStates })` → canceled | pending-change | done | blocked | in-progress | waiting.
+- `approval-state`: `readApprovalState(facts)`, `checkApprovalTransition(state, send | approve | reject | withdraw)`.
+- `workday`: `isWorkday`, `addWorkdays`, `subtractWorkdays`, `nextWorkday`, `durationWorkdays(minutes)` (8-hour workdays, rounded up).
+- `deadline-propagate`: `propagateDeadlines(tasks, { workdays })` → each task's effective deadline D, the job deadline carried backward through the dependencies.
+- `feed-order`: `rankTask`, `compareFeedTasks`, `orderTasks` (the global order), `selectFeed(tasks, { accountId, roleIds, today, deadlineWindowDays, showUpcomingDays, filter })` → { now, next, onHold, assignedToOthers }, `firstPriority` ("Put First").
+- `job-estimate`: `estimateJobs(tasks, { today, workers, workdays, hours, deadlineWindowDays })` → each job's estimated finish (and whether it is uncertain) and each task's start and finish, from a deterministic list schedule.
