@@ -49,6 +49,9 @@ export interface DiscountMark extends Row {
 export interface QuotationMark extends Row {
   quotation_id: string;
 }
+export interface QuotationLineMark extends Row {
+  quotation_line_id: string;
+}
 export interface QuotationAcceptedMark extends Row {
   quotation_accepted_id: string;
 }
@@ -391,6 +394,9 @@ export interface WorkDatabase {
   quotation_tax: QuotationTaxTable;
   quotation_line: QuotationLineTable;
   quotation_line_discount: QuotationLineDiscountTable;
+  quotation_line_unit_piece: QuotationLineMark;
+  quotation_line_unit_meter: QuotationLineMark;
+  quotation_line_unit_square_meter: QuotationLineMark;
   quotation_discount: QuotationDiscountTable;
   quotation_file: QuotationFileTable;
   quotation_terms: QuotationTermsTable;

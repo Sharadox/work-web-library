@@ -7,7 +7,10 @@ import {
   WORK_OUTSIDE_REFERENCES,
   WORK_TABLES,
 } from "@sharadox/work-web-library/work-migration";
+import { migrate } from "@sharadox/database-web-library/migration";
+import { createMemoryDatabase } from "@sharadox/database-web-library/memory-database";
 import { createTestWorkDatabase } from "@sharadox/work-web-library/test-work-database";
+import type { WorkDatabase } from "@sharadox/work-web-library/work-database/type";
 import type { TestWorkDatabase } from "@sharadox/work-web-library/test-work-database/type";
 
 let memory: TestWorkDatabase;
@@ -18,7 +21,11 @@ afterAll(() => memory.close());
 
 test("names the migration table and refuses tables that aren't plain names", () => {
   expect(WORK_MIGRATION_TABLE).toBe("work_migration");
-  expect(createWorkMigrations().map(({ name }) => name)).toEqual(["0001-work", "0002-time-stop"]);
+  expect(createWorkMigrations().map(({ name }) => name)).toEqual([
+    "0001-work",
+    "0002-time-stop",
+    "0003-quotation-line-unit",
+  ]);
   expect(() => createWorkMigrations({ accountTable: "account.account; drop" })).toThrow("is not a plain table name");
   expect(() => createWorkMigrations({ roleTable: "account.role; drop" })).toThrow("is not a plain table name");
   expect(createWorkMigrations({ schema: "shop" })[0]!.sql).toContain("set search_path = shop");
@@ -30,6 +37,7 @@ test("never changes an applied migration", () => {
     "f80842b740e43f7af5d512845ec344e6d8a7a64873e2427275a9d3697cc16fc7",
   );
   expect(createWorkMigrations({ schema: "shop" })[1]!.sql).toContain("set search_path = shop");
+  expect(createWorkMigrations({ schema: "shop" })[2]!.sql).toContain("set search_path = shop");
 });
 
 test("lists every table it makes", async () => {
@@ -539,4 +547,92 @@ test("deleting an Account deletes only its links", async () => {
     await memory.database.selectFrom("task_assignee").selectAll().where("account_id", "=", accountId).execute(),
   ).toEqual([]);
   expect(await memory.database.selectFrom("task").select("id").where("id", "=", taskIds[0]!).execute()).toHaveLength(1);
+});
+
+/** A line of a quotation, frozen from an item. */
+async function line(quotationId: string, itemId: string) {
+  const { id } = await memory.database
+    .insertInto("quotation_line")
+    .values({
+      quotation_id: quotationId,
+      position: 0,
+      item_id: itemId,
+      description: "Sofá",
+      quantity: 1,
+      unit_amount: 100,
+      gross_amount: 100,
+      discount_amount: 0,
+      job_discount_amount: 0,
+      net_amount: 100,
+      tax_rate_basis_points: 2300,
+      tax_amount: 23,
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  return id;
+}
+
+test("a quotation line keeps exactly one unit, its item type's when it was frozen", async () => {
+  const { jobId, itemId, itemTypeId } = await job();
+  const lineId = await line(await quotation(jobId), itemId);
+  const units = async () =>
+    Promise.all(
+      (["quotation_line_unit_piece", "quotation_line_unit_meter", "quotation_line_unit_square_meter"] as const).map(
+        async (table) =>
+          (await memory.database.selectFrom(table).select("id").where("quotation_line_id", "=", lineId).execute())
+            .length,
+      ),
+    );
+  expect(await units()).toEqual([1, 0, 0]);
+  await run(async (transaction) => {
+    await transaction.deleteFrom("item_type_unit_piece").where("item_type_id", "=", itemTypeId).execute();
+    await transaction.insertInto("item_type_unit_meter").values({ item_type_id: itemTypeId }).execute();
+  });
+  expect(await units()).toEqual([1, 0, 0]);
+  await expect(
+    run((transaction) =>
+      transaction.deleteFrom("quotation_line_unit_piece").where("quotation_line_id", "=", lineId).execute(),
+    ),
+  ).rejects.toThrow("quotation_line has 0 type rows (exactly-one)");
+  await expect(
+    run((transaction) =>
+      transaction.insertInto("quotation_line_unit_meter").values({ quotation_line_id: lineId }).execute(),
+    ),
+  ).rejects.toThrow("quotation_line has 2 type rows (exactly-one)");
+});
+
+test("the unit migration gives the lines already frozen their item type's unit", async () => {
+  const older = await createMemoryDatabase<WorkDatabase>();
+  try {
+    await sql`create schema account;
+      create table account.account (id uuid primary key default uuidv7());
+      create table account.role (id uuid primary key default uuidv7());
+      create table account.application_account (id uuid primary key default uuidv7());
+      create schema platform;
+      select set_config('search_path', 'platform, public', false)`.execute(older.database);
+    const [first, second, third] = createWorkMigrations();
+    await migrate(older.database, [first!, second!], { table: WORK_MIGRATION_TABLE });
+    await sql`insert into tax_rate (identifier, basis_points) values ('standard', 2300);
+      insert into item_type (identifier, tax_rate_id) select 'fabric', id from tax_rate;
+      insert into item_type_unit_square_meter (item_type_id) select id from item_type;
+      insert into item_type_withdrawal_standard (item_type_id) select id from item_type;
+      insert into job (client_party_id, number, title) values (uuidv7(), '1', 'Cortinas');
+      insert into item (job_id, item_type_id, position, description, quantity)
+        select job.id, item_type.id, 0, 'Tecido', 4 from job, item_type;
+      insert into quotation (job_id, version, number, valid_until, net_amount, tax_amount, total_amount)
+        select id, 1, 'Q-1', '2027-01-20', 100, 23, 123 from job;
+      insert into quotation_line (quotation_id, position, item_id, description, quantity, unit_amount, gross_amount,
+        discount_amount, job_discount_amount, net_amount, tax_rate_basis_points, tax_amount)
+        select quotation.id, 0, item.id, 'Tecido', 4, 25, 100, 0, 0, 100, 2300, 23 from quotation, item`.execute(
+      older.database,
+    );
+    expect(await migrate(older.database, [first!, second!, third!], { table: WORK_MIGRATION_TABLE })).toEqual([
+      "0003-quotation-line-unit",
+    ]);
+    const { rows } = await sql<{ count: number }>`select count(*)::integer as count
+      from quotation_line_unit_square_meter`.execute(older.database);
+    expect(rows[0]!.count).toBe(1);
+  } finally {
+    await older.close();
+  }
 });
