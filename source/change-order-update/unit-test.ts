@@ -4,6 +4,7 @@ import { createChangeOrder } from "@sharadox/work-web-library/change-order-creat
 import { readChangeOrder } from "@sharadox/work-web-library/change-order-read";
 import { sendChangeOrder } from "@sharadox/work-web-library/change-order-send";
 import { updateChangeOrder } from "@sharadox/work-web-library/change-order-update";
+import { EXAMPLE_WORK_OPTIONS } from "@sharadox/work-web-library/work";
 import { createTestApprovalJob } from "@sharadox/work-web-library/test-approval-data";
 import { createTestWorkDatabase } from "@sharadox/work-web-library/test-work-database";
 import type { TestWorkDatabase } from "@sharadox/work-web-library/test-work-database/type";
@@ -14,7 +15,7 @@ beforeAll(async () => {
 });
 afterAll(() => memory.close());
 
-const options = { currency: "EUR" };
+const options = EXAMPLE_WORK_OPTIONS;
 
 test("rewrites a draft change order, keeping the lists left out", async () => {
   const job = await createTestApprovalJob(memory.database);

@@ -1,7 +1,7 @@
 import type { Kysely } from "kysely";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { requireTask } from "@sharadox/work-web-library/task-require";
-import { checkTaskPriority } from "@sharadox/work-web-library/task-value-check";
+import { checkPriority } from "@sharadox/work-web-library/value-check";
 import type { WorkDatabase } from "@sharadox/work-web-library/work-database/type";
 
 /**
@@ -16,7 +16,7 @@ export async function setTaskPriority(
   database: Kysely<WorkDatabase>,
   { taskId, value }: { taskId: string; value: number | null },
 ): Promise<void> {
-  const priority = value === null ? null : checkTaskPriority(value);
+  const priority = value === null ? null : checkPriority(value);
   await inTransaction(database, async (transaction) => {
     await requireTask(transaction, taskId, { lock: true });
     if (priority === null) {

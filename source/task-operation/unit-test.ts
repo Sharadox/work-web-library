@@ -1,3 +1,4 @@
+import { createOperationContext } from "@sharadox/work-web-library/operation-context";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createTaskOperations } from "@sharadox/work-web-library/task-operation";
 import { createTestWorkDatabase } from "@sharadox/work-web-library/test-work-database";
@@ -28,9 +29,9 @@ const operations = () =>
   });
 
 /** Runs an operation as an API would: the input parsed, the output checked against its schema. */
-const call = async (name: keyof ReturnType<typeof operations>, body: unknown) => {
+const call = async (name: keyof ReturnType<typeof operations>, body: unknown, context = createOperationContext()) => {
   const operation = operations()[name];
-  const output = await operation.run(memory.database, operation.input.parse(body) as never);
+  const output = await operation.run(memory.database, operation.input.parse(body) as never, context);
   return operation.output.parse(output) as never;
 };
 
@@ -87,7 +88,12 @@ test("runs a task's life through the operations", async () => {
   expect(await call("task-assign", { taskId: cuttingId, accountId: workerId })).toBeNull();
   expect(await call("task-unassign", { taskId: cuttingId, accountId: workerId })).toBeNull();
   expect(await call("task-priority-set", { taskId: cuttingId, value: 1 })).toBeNull();
-  expect(await call("task-first-put", { taskId: sewingId, accountId: workerId, roleIds })).toEqual({ value: 2 });
+  // The caller's Account and Roles come from the trusted context, never from the body.
+  const caller = createOperationContext({ accountId: workerId, roleIds });
+  await expect(call("task-first-put", { taskId: sewingId, accountId: workerId, roleIds })).rejects.toThrow(
+    "caller-missing",
+  );
+  expect(await call("task-first-put", { taskId: sewingId }, caller)).toEqual({ value: 2 });
   expect(await call("task-start-set", { taskId: cuttingId, startsOn: null })).toBeNull();
   expect(await call("task-deadline-set", { taskId: upholsteryId, dueOn: "2027-02-01" })).toBeNull();
   expect(await call("task-dependency-add", { taskId: upholsteryId, requiredTaskId: cuttingId })).toBeNull();
@@ -100,10 +106,12 @@ test("runs a task's life through the operations", async () => {
   expect(await call("task-reopen", { taskId: cuttingId, reason: "Redo." })).toBeNull();
   expect(await call("task-finish", { taskId: cuttingId })).toEqual({ jobDelivered: false });
 
-  const feed = (await call("feed-read", { accountId: workerId, roleIds, filter: { jobIds: [jobId] } })) as {
+  await expect(call("feed-read", { accountId: workerId, roleIds })).rejects.toThrow("caller-missing");
+  const feed = (await call("feed-read", { filter: { jobIds: [jobId] } }, caller)) as {
     now: { task: { id: string } }[];
   };
   expect(feed.now.map((each) => each.task.id)).toEqual([sewingId]);
+  expect(((await call("feed-read", {}, caller)) as { now: unknown[] }).now.length).toBeGreaterThan(0);
   const estimate = (await call("feed-estimate-read", {})) as { jobs: { jobId: string }[]; tasks: unknown[] };
   expect(estimate.jobs.map((job) => job.jobId)).toContain(jobId);
   expect(estimate.tasks.length).toBeGreaterThan(0);

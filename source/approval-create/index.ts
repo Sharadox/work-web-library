@@ -1,6 +1,7 @@
 import type { Kysely } from "kysely";
+import { checkText } from "@sharadox/work-web-library/value-check";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
-import { APPROVAL_KIND_TABLES, normalizeTypedText } from "@sharadox/work-web-library/approval";
+import { APPROVAL_KIND_TABLES } from "@sharadox/work-web-library/approval";
 import { writeApprovalLinks } from "@sharadox/work-web-library/approval-link-write";
 import { NOTE_MAXIMUM_LENGTH, TITLE_MAXIMUM_LENGTH } from "@sharadox/work-web-library/work";
 import { WorkRefusal } from "@sharadox/work-web-library/work-refusal";
@@ -19,11 +20,9 @@ export async function createApproval(
   database: Kysely<WorkDatabase>,
   { jobId, title, description, kind, itemIds, blockedTaskIds }: ApprovalCreate,
 ): Promise<string> {
-  const typedTitle = normalizeTypedText(title, TITLE_MAXIMUM_LENGTH, "approval-title-invalid");
+  const typedTitle = checkText(title, TITLE_MAXIMUM_LENGTH, "approval-title-invalid");
   const typedDescription =
-    description === undefined
-      ? undefined
-      : normalizeTypedText(description, NOTE_MAXIMUM_LENGTH, "approval-description-invalid");
+    description === undefined ? undefined : checkText(description, NOTE_MAXIMUM_LENGTH, "approval-description-invalid");
   return inTransaction(database, async (transaction) => {
     const job = await transaction.selectFrom("job").select("id").where("id", "=", jobId).executeTakeFirst();
     if (!job) throw new WorkRefusal("job-missing");

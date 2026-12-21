@@ -1,6 +1,6 @@
 import type { Kysely } from "kysely";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
-import { checkDate } from "@sharadox/work-web-library/date-check";
+import { checkDate } from "@sharadox/work-web-library/value-check";
 import { checkQuotationFacts } from "@sharadox/work-web-library/quotation-fact-check";
 import { findQuotation } from "@sharadox/work-web-library/quotation-find";
 import { checkQuotationJob } from "@sharadox/work-web-library/quotation-job-check";

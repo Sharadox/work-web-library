@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createQuotationOperations } from "@sharadox/work-web-library/quotation-operation";
 import { expireQuotations } from "@sharadox/work-web-library/quotation-expire";
+import { createOperationContext } from "@sharadox/work-web-library/operation-context";
 import { createTestQuotationJob } from "@sharadox/work-web-library/test-quotation-job";
 import { createTestTermsVersion } from "@sharadox/work-web-library/test-terms-version";
 import { createTestWorkDatabase } from "@sharadox/work-web-library/test-work-database";
@@ -27,9 +28,9 @@ const operations = createQuotationOperations({
 });
 
 /** Calls an operation as an API would: the JSON body parsed by its input, the answer checked by its output. */
-async function call(name: keyof typeof operations, body: unknown) {
+async function call(name: keyof typeof operations, body: unknown, context = createOperationContext()) {
   const operation = operations[name] as unknown as WorkOperation;
-  const answer = await operation.run(memory.database, operation.input.parse(body));
+  const answer = await operation.run(memory.database, operation.input.parse(body), context);
   return operation.output.parse(answer);
 }
 
@@ -74,20 +75,23 @@ test("runs every operation as an agent would", async () => {
   await expireQuotations(memory.database, { timeZone: "Europe/Lisbon", now: () => now });
   expect(await call("quotation-extend", { quotationId, validUntil: "2027-01-20" })).toBeNull();
   const accountId = await memory.createAccount();
-  expect(
-    await call("quotation-accept", {
-      quotationId,
-      accountId,
-      person: { name: "Ana", identifier: "ana", email: "ana@example.com" },
-      typedName: "Ana",
-      ipAddress: "192.0.2.1",
-      userAgent: "Firefox",
-      earlyStart: true,
-    }),
-  ).toEqual({ quotationId, jobId });
-  expect(accepted).toEqual([{ quotationId, jobId }]);
+  // Who accepts comes from the trusted context, never from the body: a body naming someone else changes nothing.
+  const body = { quotationId, typedName: "Ana", earlyStart: true, accountId: randomUUID(), ipAddress: "203.0.113.9" };
+  await expect(call("quotation-accept", body)).rejects.toMatchObject({ reason: "caller-missing" });
+  const caller = createOperationContext({
+    accountId,
+    person: { name: "Ana", identifier: "ana", email: "ana@example.com" },
+    ipAddress: "192.0.2.1",
+    userAgent: "Firefox",
+  });
+  expect(await call("quotation-accept", body, caller)).toEqual({ quotationId, jobId, taskIds: [] });
+  expect(accepted).toEqual([{ quotationId, jobId, taskIds: [] }]);
   const read = (await call("quotation-read", { quotationId })) as { state: string; viewedCount: number };
-  expect(read).toMatchObject({ state: "accepted", viewedCount: 1 });
+  expect(read).toMatchObject({
+    state: "accepted",
+    viewedCount: 1,
+    acceptance: { accountId, ipAddress: "192.0.2.1", userAgent: "Firefox" },
+  });
   await expect(call("quotation-read", { quotationId: randomUUID() })).rejects.toMatchObject({
     reason: "quotation-missing",
   });

@@ -1,6 +1,6 @@
 import type { Kysely } from "kysely";
+import { checkText } from "@sharadox/work-web-library/value-check";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
-import { normalizeTypedText } from "@sharadox/work-web-library/approval";
 import { lockApproval } from "@sharadox/work-web-library/approval-lock";
 import { checkApprovalTransition } from "@sharadox/work-web-library/approval-state";
 import { applyChangeOrder } from "@sharadox/work-web-library/change-order-apply";
@@ -17,21 +17,21 @@ import type { WorkDatabase } from "@sharadox/work-web-library/work-database/type
  * change order `job-canceled` and the refusals of `applyChangeOrder`.
  *
  * @example
- * await approveApproval(database, { approvalId, accountId, person: { name, identifier, email }, ipAddress, userAgent }, { onApplied });
+ * await approveApproval(database, { approvalId, accountId, person: { name, identifier, email }, ipAddress, userAgent }, { ...workOptions, onApplied });
  */
 export async function approveApproval(
   database: Kysely<WorkDatabase>,
   { approvalId, accountId, person, ipAddress, userAgent }: ApprovalApprove,
-  options: ChangeOrderApplyOptions = {},
+  options: ChangeOrderApplyOptions,
 ): Promise<void> {
   const copy = {
-    name: normalizeTypedText(person.name, 200, "approval-person-invalid"),
-    identifier: normalizeTypedText(person.identifier, 200, "approval-person-invalid"),
-    email: normalizeTypedText(person.email, 320, "approval-person-invalid"),
+    name: checkText(person.name, 200, "approval-person-invalid"),
+    identifier: checkText(person.identifier, 200, "approval-person-invalid"),
+    email: checkText(person.email, 320, "approval-person-invalid"),
   };
   const proof = {
-    ip_address: normalizeTypedText(ipAddress, 64, "approval-proof-invalid"),
-    user_agent: normalizeTypedText(userAgent.trim().slice(0, 1000), 1000, "approval-proof-invalid"),
+    ip_address: checkText(ipAddress, 64, "approval-proof-invalid"),
+    user_agent: checkText(userAgent.trim().slice(0, 1000), 1000, "approval-proof-invalid"),
   };
   return inTransaction(database, async (transaction) => {
     const approval = await lockApproval(transaction, approvalId);

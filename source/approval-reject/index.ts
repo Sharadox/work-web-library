@@ -1,6 +1,7 @@
 import type { Kysely } from "kysely";
+import { checkText } from "@sharadox/work-web-library/value-check";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
-import { APPROVAL_COMMENT_MAXIMUM_LENGTH, normalizeTypedText } from "@sharadox/work-web-library/approval";
+import { APPROVAL_COMMENT_MAXIMUM_LENGTH } from "@sharadox/work-web-library/approval";
 import { lockApproval } from "@sharadox/work-web-library/approval-lock";
 import { checkApprovalTransition } from "@sharadox/work-web-library/approval-state";
 import { deletePendingItems } from "@sharadox/work-web-library/change-order-pending-delete";
@@ -20,7 +21,7 @@ export async function rejectApproval(
   database: Kysely<WorkDatabase>,
   { approvalId, comment }: ApprovalReject,
 ): Promise<void> {
-  const typed = normalizeTypedText(comment, APPROVAL_COMMENT_MAXIMUM_LENGTH, "approval-comment-invalid");
+  const typed = checkText(comment, APPROVAL_COMMENT_MAXIMUM_LENGTH, "approval-comment-invalid");
   return inTransaction(database, async (transaction) => {
     const approval = await lockApproval(transaction, approvalId);
     const refusal = checkApprovalTransition(approval.state, "reject");

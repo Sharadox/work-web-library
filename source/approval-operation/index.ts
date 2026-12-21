@@ -19,11 +19,11 @@ import {
   QUANTITY_MAXIMUM,
   TITLE_MAXIMUM_LENGTH,
 } from "@sharadox/work-web-library/work";
+import { requireCallerProof } from "@sharadox/work-web-library/operation-context";
 import { declareOperation } from "@sharadox/work-web-library/work-operation";
 import { WorkRefusal } from "@sharadox/work-web-library/work-refusal";
 import type { ChangeOrderApplyOptions } from "@sharadox/work-web-library/change-order/type";
 import type { WorkOperation } from "@sharadox/work-web-library/work-operation/type";
-import type { WorkOptions } from "@sharadox/work-web-library/work/type";
 
 const id = z.uuid();
 const text = (maximum: number) => z.string().max(maximum * 2);
@@ -97,9 +97,9 @@ const changeOrder = z.object({
       lineAmountAfter: money,
     }),
   ),
-  totalBefore: money,
-  totalAfter: money,
-  difference: money,
+  totalBefore: money.nullable(),
+  totalAfter: money.nullable(),
+  difference: money.nullable(),
 });
 
 /**
@@ -108,8 +108,8 @@ const changeOrder = z.object({
  * `approval-update`, `approval-send`, `approval-withdraw`, `approval-approve`, `approval-reject`,
  * `change-order-create`, `change-order-read`, `change-order-update` and `change-order-send`. Each names the way of
  * the Action it needs: staff's `approval` Action, or for approving and rejecting a client's `own-work` (the
- * application checks the approval is of the signed-in client's job, and fills `accountId`, `person`, `ipAddress` and
- * `userAgent` from the session and the request, never from the body). A `WorkRefusal` is answered as a refusal
+ * application checks the approval is of the signed-in client's job; who approves comes from the trusted context,
+ * never from the input). A `WorkRefusal` is answered as a refusal
  * (`{ "refused": reason }`). `options` gives the currency the change order amounts are in, and `onApplied` (what
  * approving a change order does besides its own tables: tasks, payment requests, commissions).
  *
@@ -118,7 +118,7 @@ const changeOrder = z.object({
  * const approve = operations["approval-approve"];
  * await approve.run(database, approve.input.parse({ approvalId, ...fromSession }));
  */
-export function createApprovalOperations(options: Pick<WorkOptions, "currency"> & ChangeOrderApplyOptions) {
+export function createApprovalOperations(options: ChangeOrderApplyOptions) {
   return {
     "approval-list": declareOperation({
       name: "approval-list",
@@ -204,16 +204,10 @@ export function createApprovalOperations(options: Pick<WorkOptions, "currency"> 
       way: "write",
       description:
         "The client approves a sent approval, keeping the proof (who, from where, when); a change order's approval applies the change order at once.",
-      input: z.object({
-        approvalId: id,
-        accountId: id,
-        person: z.object({ name: text(200), identifier: text(200), email: text(320) }),
-        ipAddress: text(64),
-        userAgent: z.string().max(10_000),
-      }),
+      input: z.object({ approvalId: id }),
       output: none,
-      run: async (database, input) => {
-        await approveApproval(database, input, options);
+      run: async (database, { approvalId }, context) => {
+        await approveApproval(database, { approvalId, ...requireCallerProof(context) }, options);
         return null;
       },
     }),

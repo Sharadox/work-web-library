@@ -1,7 +1,7 @@
 import type { Kysely } from "kysely";
 import { databaseErrorCode } from "@sharadox/database-web-library/database-error-code";
 import { NOTE_MAXIMUM_LENGTH } from "@sharadox/work-web-library/work";
-import { checkTaskText } from "@sharadox/work-web-library/task-value-check";
+import { checkText } from "@sharadox/work-web-library/value-check";
 import { WorkRefusal } from "@sharadox/work-web-library/work-refusal";
 import type { WorkDatabase } from "@sharadox/work-web-library/work-database/type";
 
@@ -16,7 +16,7 @@ export async function addTaskNote(
   database: Kysely<WorkDatabase>,
   { taskId, text }: { taskId: string; text: string },
 ): Promise<string> {
-  const note = checkTaskText(text, NOTE_MAXIMUM_LENGTH, "note-invalid");
+  const note = checkText(text, NOTE_MAXIMUM_LENGTH, "note-invalid");
   try {
     const { id } = await database
       .insertInto("task_note")

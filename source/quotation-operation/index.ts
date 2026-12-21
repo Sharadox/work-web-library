@@ -13,6 +13,7 @@ import { QUOTATION_STATES } from "@sharadox/work-web-library/quotation-state";
 import { recordQuotationView } from "@sharadox/work-web-library/quotation-view-record";
 import { withdrawQuotation } from "@sharadox/work-web-library/quotation-withdraw";
 import { REASON_MAXIMUM_LENGTH } from "@sharadox/work-web-library/work";
+import { requireCallerProof } from "@sharadox/work-web-library/operation-context";
 import { declareOperation } from "@sharadox/work-web-library/work-operation";
 import { WorkRefusal } from "@sharadox/work-web-library/work-refusal";
 import type { QuotationOperationOptions } from "@sharadox/work-web-library/quotation-operation/type";
@@ -222,18 +223,11 @@ export function createQuotationOperations(options: QuotationOperationOptions) {
       name: "quotation-accept",
       way: "write",
       description:
-        "Accepts a sent quotation before the end of its last day, storing the proof (the typed name, address, browser, the terms' and PDF's SHA-256, the Account as it is) and starting the job's work. The application fills the Account, address and browser from the caller, never from the body.",
-      input: z.object({
-        quotationId: id,
-        accountId: id,
-        person: z.object({ name: text(200), identifier: text(200), email: text(320) }),
-        typedName: text(200),
-        ipAddress: text(64),
-        userAgent: text(1000),
-        earlyStart: z.boolean(),
-      }),
-      output: z.object({ quotationId: id, jobId: id }),
-      run: (database, input) => acceptQuotation(database, input, options),
+        "Accepts a sent quotation before the end of its last day, storing the proof (the typed name, address, browser, the terms' and PDF's SHA-256, the Account as it is) and starting the job's work. The Account, person, address and browser come from the trusted context, never from the input.",
+      input: z.object({ quotationId: id, typedName: text(200), earlyStart: z.boolean() }),
+      output: z.object({ quotationId: id, jobId: id, taskIds: z.array(id) }),
+      run: (database, input, context) =>
+        acceptQuotation(database, { ...input, ...requireCallerProof(context) }, options),
     }),
     "quotation-decline": declareOperation({
       name: "quotation-decline",

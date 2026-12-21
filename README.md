@@ -105,7 +105,7 @@ at commit.
 | Quotations    | `quotation` (version per job, number, valid until, net + tax = total), `quotation_tax` (per rate), `quotation_line` (the item frozen, **RESTRICT**) with its unit (1: `quotation_line_unit_piece`, `_meter`, `_square_meter`, written as the line is made), `quotation_line_discount`, `quotation_discount`, `quotation_file`, `quotation_terms`; facts `quotation_sent`, `quotation_viewed`, `quotation_accepted` (+ `_by`, `_account`, `_early_start`), `quotation_declined` (+ `_reason`), `quotation_withdrawn`, `quotation_expired`. One open sent quotation per job                                                                                 |
 | Tasks         | `task` (task type **RESTRICT**, position) of an item or of the job (1: `task_item`, `task_job`), `task_after_items`, `task_note`, `task_template_origin`, `task_job_template_origin` (**RESTRICT**), `task_dependency` (same job, no loops), `task_priority`, `task_start`, `task_deadline`, `task_assignee`, `task_hold`, facts `task_started`, `task_finished`, `task_canceled`, `task_reopened`, and `task_open` (kept by triggers)                                                                                                                                                                                                                    |
 | Approvals     | `approval` with `approval_description`, `approval_item`, a kind (1: `_material`, `_sample`, `_design`, `_change_order`), `approval_blocks_task`, facts `approval_sent`, `approval_approved` (+ `_by`, `_account`), `approval_rejected`, `approval_withdrawn`                                                                                                                                                                                                                                                                                                                                                                                              |
-| Change orders | `change_order`, `change_order_approval`, `change_order_item_added`, `change_order_item_removed`, `change_order_price_changed`, `item_pending_change`, `change_order_applied` (nothing changes once applied)                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Change orders | `change_order`, `change_order_approval`, `change_order_item_added`, `change_order_item_removed`, `change_order_price_changed`, `item_pending_change`, `change_order_applied` (nothing changes once applied) with the job's total kept before and after it (`change_order_applied_total_before`, `_after`)                                                                                                                                                                                                                                                                                                                                                 |
 | Time          | `time_entry` (staff member **RESTRICT**), `time_entry_end`, `time_entry_running` (one per staff member; ending stops it), `time_entry_manual`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 Deleting an Account deletes only its link rows (`quotation_accepted_account`, `approval_approved_account`,
@@ -133,7 +133,16 @@ deleteAccount }`: PGlite in memory with the tables in `platform` and stand-ins f
 
 - **`work`** `EXAMPLE_WORK_OPTIONS`, `currentTime(options)`, `currentDay(options)` (today in the company's time zone), the text limits (`TITLE_MAXIMUM_LENGTH`…); types
   `WorkOptions`, `NumberFormat` in `work/type`.
-- **`work-operation`** `declareOperation(operation)`; type `WorkOperation` (`{ name, way, description, input, output, run(database, input) }`, zod schemas), `WorkOperationWay`.
+- **`work-operation`** `declareOperation(operation)`; type `WorkOperation` (`{ name, way, description, input, output,
+run(database, input, context) }`, zod schemas), `WorkOperationWay`.
+- **`operation-context`** `createOperationContext(known?)` → `OperationContext` (`{ accountId, roleIds, person,
+ipAddress, userAgent }`, nobody unless told), `requireCallerAccount(context)`, `requireCallerProof(context)` (refusal
+  `caller-missing`); types in `operation-context/type`. **Who calls is never input:** an operation's `input` is what an
+  agent or a browser sends, so an operation acting for the caller (`feed-read`, `task-first-put`,
+  `time-entry-running-read`) or keeping a proof of them (`quotation-accept`, `approval-approve`) reads the Account,
+  Roles, person, address and browser from the context the application fills from the session and the request.
+- **`work-operation-create`** `createWorkOperations(options: WorkOperationsOptions)` → every operation below in one
+  registry (the job, quotation, task, approval and time operations; no two share a name).
 - **`money-read`** `readMoney(value, currency)`: an amount column as `Money`.
 - **`work-refusal`** `WorkRefusal(reason, detail?)`, `isWorkRefusal`.
 - **`number-next`** `nextNumber(database, kind, format, { timeZone, now })` → the next display number of a kind
@@ -242,7 +251,6 @@ Staff members, time entries and labor cost. Times are `Date`s; days are `yyyy-mm
 - **`hourly-cost-set`** `setHourlyCost(database, { staffMemberId, amount, effectiveFrom })`, replacing the one of that
   date. Refusals: `hourly-cost-invalid`, `date-invalid`, `staff-member-missing`.
 - **`hourly-cost-list`** `listHourlyCosts(database, staffMemberId, { currency })` → `HourlyCost[]`, the oldest first.
-- **`date-check`** `checkDate(date)` → the date, or the refusal `date-invalid`.
 - **`time-entry`** `selectTimeEntries(database)`, `toTimeEntry(row, now)`, `readTimeEntry(database, id, now)`,
   `isTaskClosed`, `lockStaffMember` (`staff-member-missing`), `lockTask` (`task-missing`),
   `checkManualTime(startedAt, minutes, now)`, `TIME_ENTRY_START`, `TIME_ENTRY_MINUTES_MAXIMUM` (1440); types
@@ -275,7 +283,7 @@ uncostedMinutes }`): the time on the job's tasks whose task type has `task_type_
   Refusals: `date-invalid`, `date-range-invalid`.
 - **`time-operation`** `createTimeOperations(options)` → `time-entry-start` (create), `time-entry-stop` (write),
   `time-entry-create` (create), `time-entry-update` (write), `time-entry-delete` (delete), `time-entry-list` (read; at
-  least one filter), `staff-list`, `staff-read` (with its hourly costs) (read), `staff-create`, `staff-update`,
+  least one filter), `time-entry-running-read` (read: the caller's own timer bar, the Account from the trusted context), `staff-list`, `staff-read` (with its hourly costs) (read), `staff-create`, `staff-update`,
   `staff-link`, `staff-unlink`, `staff-hourly-cost-set` (write), `report-time-read`, `job-labor-read` (read).
 
 ### Configuration
@@ -380,9 +388,12 @@ currency)` → `Item | null`, and `normalizeLabelCode(code)` (upper case, no spa
 
 - **`value-check`** `checkText(value, maximum, reason)`, `checkDate(value)` (`date-invalid`), `checkPriority(value)`
   (`priority-invalid`), `checkAmount(value, reason, minimum?)`, `checkQuantity(value)` (`quantity-invalid`),
-  `IDENTIFIER_PATTERN`.
-- **`test-job-fixture`** `addTestQuotation(database, jobId, facts)`, `addTestTask(database, { jobId } | { itemId },
-taskTypeId, facts)`, `addTestApproval(database, jobId, { sent?, approved? })`: facts written directly, for tests.
+  `IDENTIFIER_PATTERN`: the one module for typed texts, dates and priorities, used by every function.
+- **`test-job-fixture`** the shared test fixtures, rows written directly: `addTestTaxRate(database, basisPoints?)`,
+  `addTestItemType(database, { taxRateId, unit?, withdrawal?, basePrice? })`, `addTestDiscount(database, discount,
+{ item_id } | { job_id })`, `addTestQuotation(database, jobId, facts)`, `addTestTask(database, { jobId } | { itemId },
+taskTypeId, facts)`, `addTestApproval(database, jobId, { sent?, approved? })`; `createTestQuotationJob` and
+  `createTestApprovalJob` are made from them.
 
 ### Job operations
 
@@ -437,10 +448,11 @@ taxBasisPoints, unitAmount, amount, discounts, discount, jobDiscount, net, tax, 
 - **`quotation-view-record`** `recordQuotationView(database, { quotationId, ipHash })`: one `quotation_viewed` each
   time the client opens it. Refusals: `quotation-missing`, `quotation-not-sent` (a draft), `ip-hash-invalid`.
 - **`quotation-accept`** `acceptQuotation(database, { quotationId, accountId, person: { name, identifier, email },
-typedName, ipAddress, userAgent, earlyStart }, options)` → `{ quotationId, jobId }`: only a sent one until the end
-  of `valid_until` in the company's time zone; stores the proof (`quotation_accepted` with the terms' and PDF's
-  SHA-256, `quotation_accepted_by`, `quotation_accepted_account`, `quotation_accepted_early_start`), then calls
-  `options.onAccepted?.(transaction, { quotationId, jobId })` in the same transaction (its throw undoes it all).
+typedName, ipAddress, userAgent, earlyStart }, options)` → `{ quotationId, jobId, taskIds }`: only a sent one until
+  the end of `valid_until` in the company's time zone; stores the proof (`quotation_accepted` with the terms' and PDF's
+  SHA-256, `quotation_accepted_by`, `quotation_accepted_account`, `quotation_accepted_early_start`), makes the job's
+  tasks (`createJobTasks`, optional ones aside), then calls `options.onAccepted?.(transaction, accepted)` in the same
+  transaction (payment requests, commissions, optional tasks; its throw undoes it all).
   Refusals: `quotation-missing`, `quotation-expired`, `quotation-not-sent`, `job-canceled`, `quotation-incomplete`
   (no PDF or no terms), `acceptance-invalid`, `account-missing`. Types `QuotationAcceptInput`,
   `QuotationAcceptOptions`, `QuotationAccepted`.
@@ -462,8 +474,9 @@ typedName, ipAddress, userAgent, earlyStart }, options)` → `{ quotationId, job
   newest first.
 - **`quotation-operation`** `createQuotationOperations(options)` → `job-total-read`, `quotation-list`,
   `quotation-read`, `quotation-view-record` (way read), `quotation-freeze` (create), `quotation-file-attach`,
-  `quotation-send`, `quotation-withdraw`, `quotation-extend`, `quotation-accept`, `quotation-decline` (write). The
-  application gives `quotation-accept` the Account, address and browser from the caller. Type
+  `quotation-send`, `quotation-withdraw`, `quotation-extend`, `quotation-accept`, `quotation-decline` (write).
+  `quotation-accept` takes `{ quotationId, typedName, earlyStart }`; the Account, person, address and browser come
+  from the trusted context (`requireCallerProof`). Type
   `QuotationOperationOptions` (`WorkOptions` and `onAccepted`).
 - Helpers: **`quotation-find`** `findQuotation(database, quotationId, { lock? })` → `{ id, jobId, version, number,
 validUntil, state }` (refusal `quotation-missing`), `selectQuotationFacts()`; **`quotation-fact-check`**
@@ -527,9 +540,10 @@ taskTypeId, position?, note? })` → task id (after the last of its item's or jo
 - **`task-dependency-add`** `addTaskDependency(database, { taskId, requiredTaskId })` (once; refusals
   `task-missing`, `dependency-loop`, `dependency-other-job`); **`task-dependency-remove`**
   `removeTaskDependency(database, { taskId, requiredTaskId })` (`task-missing`).
-- **`task-require`** `requireTask(database, taskId, { lock? })` → `{ jobId }` (`task-missing`); **`task-value-check`**
-  `checkTaskText`, `checkTaskDate` (`date-invalid`), `checkTaskPriority` (`priority-invalid`); **`task-transition-run`**
-  `runTaskTransition(database, taskId, transition, options, write)`.
+- **`task-require`** `requireTask(database, taskId, { lock? })` → `{ jobId }` (`task-missing`); **`task-transition-run`**
+  `runTaskTransition(database, taskId, transition, options, write)`; **`task-cancel-write`**
+  `writeTaskCancel(transaction, taskIds)` (the holds deleted, `task_canceled` for the open ones: `cancelTask` and
+  `applyChangeOrder` share it).
 - **`task`** (types) `TaskSummary` (`id`, `jobId`, `itemId`, `taskTypeId`, `position`, `afterItems`, `state`,
   `blockers`, `availableOn`, `startOn`, `deadline`, `priority`, `assigneeIds`, `requiredTaskIds`, `createdAt`),
   `TaskDetail`, `TaskFact`, `TaskNote`, `TaskTarget`.
@@ -537,8 +551,8 @@ taskTypeId, position?, note? })` → task id (after the last of its item's or jo
   (`task-missing`), `task-create` (create), `task-update` (a note), `task-start`, `task-finish`, `task-hold`,
   `task-resume`, `task-reopen`, `task-cancel`, `task-assign`, `task-unassign`, `task-priority-set`, `task-first-put`,
   `task-start-set`, `task-deadline-set`, `task-dependency-add`, `task-dependency-remove` (write), `feed-read` and
-  `feed-estimate-read` (read). `feed-read` and `task-first-put` act for the caller: the application fills
-  `accountId` and `roleIds` from the session. Type `TaskOperationOptions` (`readWorkers(database)` → `Worker[]`).
+  `feed-estimate-read` (read). `feed-read` (`{ filter? }`) and `task-first-put` (`{ taskId }`) act for the caller,
+  whose Account and Roles come from the trusted context. Type `TaskOperationOptions` (`readWorkers(database)` → `Worker[]`).
 
 ### Approvals and change orders
 
@@ -547,7 +561,7 @@ in one transaction (joining the caller's), locks the approval it answers, checks
 `checkApprovalTransition`, and turns the triggers' same-job refusals (`23514`) into `WorkRefusal`s.
 
 - **`approval`** `APPROVAL_KINDS` (`material`, `sample`, `design`, `change-order`), `APPROVAL_KIND_TABLES`,
-  `APPROVAL_COMMENT_MAXIMUM_LENGTH`, `normalizeTypedText(text, maximum, reason)`. Types in `approval/type`:
+  `APPROVAL_COMMENT_MAXIMUM_LENGTH` (typed texts are checked with `value-check`'s `checkText`). Types in `approval/type`:
   `ApprovalKind`, `ApprovalCreate`, `ApprovalUpdate`, `ApprovalApprove`, `ApprovalPerson`, `ApprovalReject`,
   `Approval`, `ApprovalProof`, `ApprovalSummary`, `ApprovalListInput`.
 - **`approval-create`** `createApproval(database, { jobId, title, description?, kind, itemIds?, blockedTaskIds? })` →
@@ -559,9 +573,9 @@ in one transaction (joining the caller's), locks the approval it answers, checks
 - **`approval-send`** `sendApproval(database, approvalId)` (`approval_sent`). Refusals: `approval-missing`,
   `approval-not-draft`.
 - **`approval-approve`** `approveApproval(database, { approvalId, accountId, person: { name, identifier, email },
-ipAddress, userAgent }, options?)`: the proof (`approval_approved`, `approval_approved_by`,
+ipAddress, userAgent }, options)`: the proof (`approval_approved`, `approval_approved_by`,
   `approval_approved_account`; the user agent cut to 1000 characters); a change order's approval applies the change
-  order in the same transaction (`applyChangeOrder` with `options.onApplied`). Refusals: `approval-missing`,
+  order in the same transaction (`applyChangeOrder` with `options`). Refusals: `approval-missing`,
   `approval-not-sent`, `approval-person-invalid`, `approval-proof-invalid`, and for a change order `job-canceled`.
 - **`approval-reject`** `rejectApproval(database, { approvalId, comment })` (`approval_rejected`). Refusals:
   `approval-missing`, `approval-not-sent`, `approval-comment-invalid` (1 to 2000 characters).
@@ -591,25 +605,31 @@ priceChanges? })`: while its approval is a draft; each list given replaces the o
   `change-order-missing`, `approval-not-draft`, and those of `createChangeOrder`.
 - **`change-order-send`** `sendChangeOrder(database, changeOrderId)`: sends its approval. Refusals:
   `change-order-missing`, `approval-not-draft`.
-- **`change-order-read`** `readChangeOrder(database, changeOrderId, { currency })` → `ChangeOrder | null`: number,
+- **`change-order-read`** `readChangeOrder(database, changeOrderId, options)` → `ChangeOrder | null`: number,
   approval, title, state, `applied`, `addedItems`, `removedItems`, `repricedItems` (each line's quantity × unit
-  amount as `Money`), and `totalBefore`, `totalAfter`, `difference`: the sum of the job's lines before discounts and
-  tax (the exact totals come from the job's totals calculation).
-- **`change-order-apply`** `applyChangeOrder(transaction, changeOrderId, options?)` → `{ changeOrderId, jobId,
-addedItemIds, removedItemIds }`: deletes `item_pending_change`, writes `item_canceled` for removals and
-  `task_canceled` for their open tasks, the new unit amounts (with `item_price_manual`) and `change_order_applied`,
-  then calls `options.onApplied?.(transaction, applied)` in the same transaction (tasks for the added items, payment
-  requests, commissions). Refusals: `change-order-missing`, `change-order-applied`.
+  amount as `Money`), and `totalBefore`, `totalAfter`, `difference`: the job's exact totals (`calculateJobTotals`,
+  discounts and tax included) without and with it: today's and with its items written inside a savepoint rolled back
+  at once while it isn't applied, else those kept when it was applied; null while an active item has no price.
+- **`change-order-apply`** `applyChangeOrder(transaction, changeOrderId, options)` → `{ changeOrderId, jobId,
+addedItemIds, removedItemIds, createdTaskIds, jobDelivered }`: writes the items' changes
+  (`writeChangeOrderItems`), cancels the removed items' open tasks as canceling a task does (`writeTaskCancel`), makes
+  the added items' tasks (`createItemTasks`), writes `change_order_applied` with the job's total before and after
+  (`change_order_applied_total_before`, `_after`), delivers the job when nothing is left (`deliverCompleteJob`), then
+  calls `options.onApplied?.(transaction, applied)` in the same transaction (payment requests, commissions). Options:
+  `currency`, `pricesIncludeTax`, `taxRounding`, `onApplied`. Refusals: `change-order-missing`, `change-order-applied`.
+- **`change-order-item-write`** `writeChangeOrderItems(transaction, changeOrderId)` → `{ addedItemIds,
+removedItemIds }`: the items' side of applying; **`job-total-read`** `readJobTotal(database, jobId, options)` → the
+  job's total, or null while an item has no price.
 - **`change-order-write`** `checkChangeOrderChanges(changes)`, `writeChangeOrderChanges(transaction, { changeOrderId,
-jobId }, checked)`; **`change-order-find`** `findChangeOrder(database, changeOrderId)`; **`change-order-job-lock`**
-  `lockChangeableJob(transaction, jobId)`; **`change-order-pending-delete`** `deletePendingItems(transaction,
+jobId }, checked)` (an added item without an amount gets its type's base price with `copyBasePrice`);
+  **`change-order-find`** `findChangeOrder(database, changeOrderId)`; **`change-order-pending-delete`** `deletePendingItems(transaction,
 changeOrderId)`. Types in `change-order/type`: `ChangeOrderCreate`, `ChangeOrderUpdate`, `ChangeOrderChanges`,
   `ChangeOrderItemAdd`, `ChangeOrderPriceChange`, `ChangeOrderCreated`, `ChangeOrder` and its lines,
   `ChangeOrderApplied`, `ChangeOrderApplyOptions`.
-- **`approval-operation`** `createApprovalOperations({ currency, onApplied? })` → `approval-list`, `approval-read`
+- **`approval-operation`** `createApprovalOperations({ currency, pricesIncludeTax, taxRounding?, onApplied? })` → `approval-list`, `approval-read`
   (read), `approval-create` (create; material, sample or design), `approval-update`, `approval-send`,
-  `approval-withdraw`, `approval-approve`, `approval-reject` (write; the last two for a client's `own-work`, the
-  application filling `accountId`, `person`, `ipAddress` and `userAgent` from the session), `change-order-create`
+  `approval-withdraw`, `approval-approve`, `approval-reject` (write; the last two for a client's `own-work`;
+  `approval-approve` takes `{ approvalId }`, who approves coming from the trusted context), `change-order-create`
   (create), `change-order-read` (read), `change-order-update`, `change-order-send` (write).
 - **`test-approval-data`** `createTestApprovalJob(database, { accepted?, canceled? })` → a job with two priced items,
   their tasks, a job task, item types with and without a base price, and an accepted quotation, for tests.

@@ -1,21 +1,14 @@
 import type { Kysely } from "kysely";
 import { applyDiscounts } from "@sharadox/money-web-library/discount-apply";
 import { calculateTotals } from "@sharadox/money-web-library/total-calculate";
+import { readDiscounts } from "@sharadox/work-web-library/discount-select";
 import { readMoney } from "@sharadox/work-web-library/money-read";
 import { WorkRefusal } from "@sharadox/work-web-library/work-refusal";
 import type { Discount } from "@sharadox/money-web-library/discount-apply/type";
+import type { Discount as ListedDiscount } from "@sharadox/work-web-library/job-select/type";
 import type { JobTotalDiscount, JobTotals } from "@sharadox/work-web-library/job-total-calculate/type";
 import type { WorkOptions } from "@sharadox/work-web-library/work/type";
 import type { WorkDatabase } from "@sharadox/work-web-library/work-database/type";
-
-/** A discount row as read, before it is applied. */
-interface DiscountRow {
-  discountId: string;
-  description: string;
-  basisPoints: number | null;
-  amount: string | number | null;
-  itemId: string | null;
-}
 
 /**
  * A job's lines and totals as a quotation would freeze them now, added up by money-web-library's `calculateTotals`
@@ -72,45 +65,28 @@ export async function calculateJobTotals(
     .execute();
   const unpriced = items.find((item) => item.unit_amount === null);
   if (unpriced) throw new WorkRefusal("item-unpriced", { itemId: unpriced.id });
-  const discountRows: DiscountRow[] = await database
-    .selectFrom("discount")
-    .leftJoin("discount_item", "discount_item.discount_id", "discount.id")
-    .leftJoin("discount_job", "discount_job.discount_id", "discount.id")
-    .leftJoin("discount_percentage", "discount_percentage.discount_id", "discount.id")
-    .leftJoin("discount_amount", "discount_amount.discount_id", "discount.id")
-    .select([
-      "discount.id as discountId",
-      "discount.description",
-      "discount_percentage.basis_points as basisPoints",
-      "discount_amount.amount",
-      "discount_item.item_id as itemId",
-    ])
-    .where((expression) =>
-      expression.or([
-        expression("discount_job.job_id", "=", jobId),
-        expression(
-          "discount_item.item_id",
-          "in",
-          expression.selectFrom("item").select("item.id").where("item.job_id", "=", jobId),
-        ),
-      ]),
-    )
-    .orderBy("discount.created_at")
-    .orderBy("discount.id")
-    .execute();
-  const toDiscount = (row: DiscountRow): Discount =>
+  const [byItem, byJob] = await Promise.all([
+    readDiscounts(
+      database,
+      "item",
+      items.map((item) => item.id),
+      currency,
+    ),
+    readDiscounts(database, "job", [jobId], currency),
+  ]);
+  const toDiscount = (row: ListedDiscount): Discount =>
     row.basisPoints === null
-      ? { type: "amount", amount: money(row.amount!) }
+      ? { type: "amount", amount: row.amount! }
       : { type: "percentage", basisPoints: row.basisPoints };
-  const describe = (rows: DiscountRow[], taken: { amount: number }[]): JobTotalDiscount[] =>
+  const describe = (rows: ListedDiscount[], taken: { amount: number }[]): JobTotalDiscount[] =>
     rows.map((row, index) => ({
-      discountId: row.discountId,
+      discountId: row.id,
       description: row.description,
       basisPoints: row.basisPoints,
       amount: money(taken[index]!.amount),
     }));
-  const itemDiscounts = items.map((item) => discountRows.filter((row) => row.itemId === item.id));
-  const jobDiscounts = discountRows.filter((row) => row.itemId === null);
+  const itemDiscounts = items.map((item) => byItem.get(item.id) ?? []);
+  const jobDiscounts = byJob.get(jobId) ?? [];
   const totals = calculateTotals({
     currency,
     pricesIncludeTax,

@@ -16,6 +16,12 @@ database-web-library's helpers; its migrations are forward only (add a new numbe
 States are computed from facts by pure functions; every action is also a declared operation; every screen's words are
 in English and Portuguese.
 
+**Who calls is never input.** Every operation runs as `run(database, input, context)`: `input` is what an agent or a
+browser sends and never names the caller; the Account, Roles, person, IP address and user agent come from the trusted
+`context` (`createOperationContext`, filled by the application from the session and the request), and an operation
+that needs them refuses `caller-missing` without them. A new operation that acts for the caller or keeps a proof of
+them reads them from `context` only.
+
 ## Layout
 
 - `source/`: the code, one thing per folder named after it (`index.ts(x)`, with `type.ts`, `index.module.scss`, `unit-test.ts(x)`, `benchmark-test.ts` beside it); imports use the package name (`@sharadox/<repository>/…`), never `@/`

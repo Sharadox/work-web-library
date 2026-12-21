@@ -64,6 +64,10 @@ export interface ApprovalMark extends Row {
 export interface ChangeOrderMark extends Row {
   change_order_id: string;
 }
+export interface ChangeOrderAppliedTotalTable extends Row {
+  change_order_applied_id: string;
+  amount: AmountColumn;
+}
 export interface TimeEntryMark extends Row {
   time_entry_id: string;
 }
@@ -449,6 +453,8 @@ export interface WorkDatabase {
   change_order_price_changed: ChangeOrderPriceChangedTable;
   item_pending_change: ItemMark & { change_order_id: string };
   change_order_applied: ChangeOrderMark;
+  change_order_applied_total_before: ChangeOrderAppliedTotalTable;
+  change_order_applied_total_after: ChangeOrderAppliedTotalTable;
   time_entry: TimeEntryTable;
   time_entry_end: TimeEntryEndTable;
   time_entry_running: TimeEntryRunningTable;

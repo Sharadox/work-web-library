@@ -1,6 +1,6 @@
 import type { Kysely } from "kysely";
+import { checkText } from "@sharadox/work-web-library/value-check";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
-import { normalizeTypedText } from "@sharadox/work-web-library/approval";
 import { writeApprovalLinks } from "@sharadox/work-web-library/approval-link-write";
 import { lockApproval } from "@sharadox/work-web-library/approval-lock";
 import { checkApprovalTransition } from "@sharadox/work-web-library/approval-state";
@@ -21,12 +21,11 @@ export async function updateApproval(
   database: Kysely<WorkDatabase>,
   { approvalId, title, description, itemIds, blockedTaskIds }: ApprovalUpdate,
 ): Promise<void> {
-  const typedTitle =
-    title === undefined ? undefined : normalizeTypedText(title, TITLE_MAXIMUM_LENGTH, "approval-title-invalid");
+  const typedTitle = title === undefined ? undefined : checkText(title, TITLE_MAXIMUM_LENGTH, "approval-title-invalid");
   const typedDescription =
     description === undefined || description === null
       ? description
-      : normalizeTypedText(description, NOTE_MAXIMUM_LENGTH, "approval-description-invalid");
+      : checkText(description, NOTE_MAXIMUM_LENGTH, "approval-description-invalid");
   return inTransaction(database, async (transaction) => {
     const approval = await lockApproval(transaction, approvalId);
     if (checkApprovalTransition(approval.state, "send")) throw new WorkRefusal("approval-not-draft");

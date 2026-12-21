@@ -7,6 +7,7 @@ import { withdrawApproval } from "@sharadox/work-web-library/approval-withdraw";
 import { applyChangeOrder } from "@sharadox/work-web-library/change-order-apply";
 import { createChangeOrder } from "@sharadox/work-web-library/change-order-create";
 import { sendChangeOrder } from "@sharadox/work-web-library/change-order-send";
+import { EXAMPLE_WORK_OPTIONS } from "@sharadox/work-web-library/work";
 import { createTestApprovalJob } from "@sharadox/work-web-library/test-approval-data";
 import { createTestWorkDatabase } from "@sharadox/work-web-library/test-work-database";
 import type { TestApprovalJob } from "@sharadox/work-web-library/test-approval-data/type";
@@ -20,7 +21,8 @@ afterAll(() => memory.close());
 
 const person = { name: "Ana Silva", identifier: "ana", email: "ana@example.com" };
 
-async function approve(approvalId: string, options = {}) {
+async function approve(approvalId: string, extra = {}) {
+  const options = { ...EXAMPLE_WORK_OPTIONS, ...extra };
   const accountId = await memory.createAccount();
   await approveApproval(
     memory.database,
@@ -58,6 +60,8 @@ test("approving a change order applies it in the same transaction", async () => 
     jobId: job.jobId,
     addedItemIds: [added!.item_id],
     removedItemIds: [job.itemIds[1]],
+    createdTaskIds: [],
+    jobDelivered: false,
   });
   expect(await exists("item_pending_change", added!.item_id)).toBe(false);
   expect(await exists("item_canceled", job.itemIds[1])).toBe(true);
@@ -122,12 +126,16 @@ test("applies a price change to an unpriced item, and a removal another change o
 test("refuses applying twice, a missing change order, and approving on a canceled job", async () => {
   const job = await createTestApprovalJob(memory.database);
   const { changeOrderId, approvalId } = await sentChangeOrder(job);
-  await expect(applyChangeOrder(memory.database, randomUUID())).rejects.toThrow("change-order-missing");
+  await expect(applyChangeOrder(memory.database, randomUUID(), EXAMPLE_WORK_OPTIONS)).rejects.toThrow(
+    "change-order-missing",
+  );
   await memory.database.insertInto("job_canceled").values({ job_id: job.jobId, reason_text: "Gone" }).execute();
   await expect(approve(approvalId)).rejects.toThrow("job-canceled");
   await memory.database.deleteFrom("job_canceled").where("job_id", "=", job.jobId).execute();
   await approve(approvalId);
-  await expect(applyChangeOrder(memory.database, changeOrderId)).rejects.toThrow("change-order-applied");
+  await expect(applyChangeOrder(memory.database, changeOrderId, EXAMPLE_WORK_OPTIONS)).rejects.toThrow(
+    "change-order-applied",
+  );
 });
 
 test("rejecting or withdrawing a change order deletes the items it would have added", async () => {
@@ -139,4 +147,52 @@ test("rejecting or withdrawing a change order deletes the items it would have ad
   const items = await memory.database.selectFrom("item").select("id").where("job_id", "=", job.jobId).execute();
   expect(items.map(({ id }) => id).sort()).toEqual([...job.itemIds].sort());
   expect(await exists("item_canceled", job.itemIds[1])).toBe(false);
+});
+
+test("applying makes the added items' tasks, and cancels the removed ones' like canceling a task does", async () => {
+  const job = await createTestApprovalJob(memory.database);
+  await memory.database
+    .insertInto("task_template")
+    .values({ item_type_id: job.itemTypeId, key: "sewing", task_type_id: job.taskTypeId, position: 0 })
+    .execute();
+  await memory.database.insertInto("task_hold").values({ task_id: job.taskIds[1], reason_text: "Fabric" }).execute();
+  for (const task_id of [job.taskIds[0], job.jobTaskId]) {
+    await memory.database.insertInto("task_started").values({ task_id }).execute();
+    await memory.database.insertInto("task_finished").values({ task_id }).execute();
+  }
+  const removal = await createChangeOrder(memory.database, { jobId: job.jobId, removeItemIds: [job.itemIds[1]] });
+  await sendChangeOrder(memory.database, removal.changeOrderId);
+  const onApplied = vi.fn(async () => {});
+  await approve(removal.approvalId, { onApplied });
+  // The removed item's task was on hold: canceling it deletes the hold, and the job, with nothing left, is delivered.
+  expect(onApplied).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ jobDelivered: true }));
+  expect(
+    await memory.database.selectFrom("task_hold").select("id").where("task_id", "=", job.taskIds[1]).execute(),
+  ).toEqual([]);
+  expect(
+    await memory.database.selectFrom("job_delivered").select("id").where("job_id", "=", job.jobId).execute(),
+  ).toHaveLength(1);
+
+  const other = await createTestApprovalJob(memory.database);
+  await memory.database
+    .insertInto("task_template")
+    .values({ item_type_id: other.itemTypeId, key: "sewing", task_type_id: other.taskTypeId, position: 0 })
+    .execute();
+  const addition = await createChangeOrder(memory.database, {
+    jobId: other.jobId,
+    addItems: [{ itemTypeId: other.itemTypeId, description: "Cushion 3", quantity: 1 }],
+  });
+  await sendChangeOrder(memory.database, addition.changeOrderId);
+  await approve(addition.approvalId, { onApplied });
+  const [{ item_id: addedId }] = (await memory.database
+    .selectFrom("change_order_item_added")
+    .select("item_id")
+    .where("change_order_id", "=", addition.changeOrderId)
+    .execute()) as [{ item_id: string }];
+  const made = await memory.database.selectFrom("task_item").select("task_id").where("item_id", "=", addedId).execute();
+  expect(made).toHaveLength(1);
+  expect(onApplied).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.objectContaining({ createdTaskIds: [made[0]!.task_id], jobDelivered: false }),
+  );
 });

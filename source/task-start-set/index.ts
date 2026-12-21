@@ -1,7 +1,7 @@
 import type { Kysely } from "kysely";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { requireTask } from "@sharadox/work-web-library/task-require";
-import { checkTaskDate } from "@sharadox/work-web-library/task-value-check";
+import { checkDate } from "@sharadox/work-web-library/value-check";
 import type { WorkDatabase } from "@sharadox/work-web-library/work-database/type";
 
 /**
@@ -15,7 +15,7 @@ export async function setTaskStart(
   database: Kysely<WorkDatabase>,
   { taskId, startsOn }: { taskId: string; startsOn: string | null },
 ): Promise<void> {
-  const date = startsOn === null ? null : checkTaskDate(startsOn);
+  const date = startsOn === null ? null : checkDate(startsOn);
   await inTransaction(database, async (transaction) => {
     await requireTask(transaction, taskId, { lock: true });
     if (date === null) {

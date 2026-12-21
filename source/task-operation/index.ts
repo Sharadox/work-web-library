@@ -21,8 +21,10 @@ import { TASK_STATES } from "@sharadox/work-web-library/task-state";
 import { unassignTask } from "@sharadox/work-web-library/task-unassign";
 import { NOTE_MAXIMUM_LENGTH, REASON_MAXIMUM_LENGTH } from "@sharadox/work-web-library/work";
 import { estimateWork } from "@sharadox/work-web-library/work-estimate";
+import { requireCallerAccount } from "@sharadox/work-web-library/operation-context";
 import { declareOperation } from "@sharadox/work-web-library/work-operation";
 import { WorkRefusal } from "@sharadox/work-web-library/work-refusal";
+import type { OperationContext } from "@sharadox/work-web-library/operation-context/type";
 import type { TaskOperationOptions } from "@sharadox/work-web-library/task-operation/type";
 
 const id = z.uuid();
@@ -97,7 +99,8 @@ const entry = z.object({
   urgent: z.boolean(),
   blockers: z.array(blocker).readonly(),
 });
-const person = { accountId: id, roleIds: list(id) };
+/** The caller, from the trusted context: their Account and Roles. */
+const caller = (context: OperationContext) => ({ accountId: requireCallerAccount(context), roleIds: context.roleIds });
 const filter = z
   .object({
     taskTypeIds: list(id).optional(),
@@ -119,7 +122,7 @@ const target = z
  * `task-unassign`, `task-priority-set`, `task-first-put`, `task-start-set`, `task-deadline-set`,
  * `task-dependency-add`, `task-dependency-remove`, `feed-read` and `feed-estimate-read`. Each names the way of the
  * Action it needs (the application picks `task`, `assigned-task` or `priority`); `feed-read` and `task-first-put` act
- * for the caller, so the application fills `accountId` and `roleIds` from the session, never from the body. A
+ * for the caller, whose Account and Roles come from the trusted context, never from the input. A
  * `WorkRefusal` is answered as a refusal (`{ "refused": reason }`). `options` are the feed's (the company's clock,
  * time zone, workdays, hours and windows, and other libraries' blockers and dates) and `readWorkers` for the estimate.
  *
@@ -279,9 +282,11 @@ export function createTaskOperations(options: TaskOperationOptions) {
       way: "write",
       description:
         "Puts a task first in the caller's feed: its priority becomes one above the highest other; answers the task priority set.",
-      input: z.object({ taskId: id, ...person }),
+      input: z.object({ taskId: id }),
       output: z.object({ value: priority }),
-      run: async (database, input) => ({ value: await putTaskFirst(database, input, options) }),
+      run: async (database, { taskId }, context) => ({
+        value: await putTaskFirst(database, { taskId, ...caller(context) }, options),
+      }),
     }),
     "task-start-set": declareOperation({
       name: "task-start-set",
@@ -333,14 +338,15 @@ export function createTaskOperations(options: TaskOperationOptions) {
       way: "read",
       description:
         "Reads the caller's feed of tasks: Now (started, then ready), Next (blocked, and scheduled soon, with what each waits for), On Hold, and Assigned to Others, in priority order, optionally filtered by task type, Role, job, client and dates.",
-      input: z.object({ ...person, filter }),
+      input: z.object({ filter }),
       output: z.object({
         now: z.array(entry),
         next: z.array(entry),
         onHold: z.array(entry),
         assignedToOthers: z.array(entry),
       }),
-      run: (database, input) => readFeed(database, input, options),
+      run: (database, { filter: given }, context) =>
+        readFeed(database, { ...caller(context), ...(given ? { filter: given } : {}) }, options),
     }),
     "feed-estimate-read": declareOperation({
       name: "feed-estimate-read",

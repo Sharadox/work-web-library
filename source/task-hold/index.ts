@@ -1,7 +1,7 @@
 import type { Kysely } from "kysely";
 import { REASON_MAXIMUM_LENGTH } from "@sharadox/work-web-library/work";
 import { runTaskTransition } from "@sharadox/work-web-library/task-transition-run";
-import { checkTaskText } from "@sharadox/work-web-library/task-value-check";
+import { checkText } from "@sharadox/work-web-library/value-check";
 import type { TaskOptions } from "@sharadox/work-web-library/task-state-read/type";
 import type { WorkDatabase } from "@sharadox/work-web-library/work-database/type";
 
@@ -18,7 +18,7 @@ export async function holdTask(
   { taskId, reason }: { taskId: string; reason: string },
   options: TaskOptions,
 ): Promise<void> {
-  const reasonText = checkTaskText(reason, REASON_MAXIMUM_LENGTH, "reason-invalid");
+  const reasonText = checkText(reason, REASON_MAXIMUM_LENGTH, "reason-invalid");
   await runTaskTransition(database, taskId, "hold", options, async (transaction) => {
     await transaction.insertInto("task_hold").values({ task_id: taskId, reason_text: reasonText }).execute();
   });

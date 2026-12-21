@@ -1,7 +1,7 @@
 import { sql, type Kysely } from "kysely";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { NOTE_MAXIMUM_LENGTH } from "@sharadox/work-web-library/work";
-import { checkTaskText } from "@sharadox/work-web-library/task-value-check";
+import { checkText } from "@sharadox/work-web-library/value-check";
 import { WorkRefusal } from "@sharadox/work-web-library/work-refusal";
 import type { TaskCreateInput } from "@sharadox/work-web-library/task-create/type";
 import type { WorkDatabase } from "@sharadox/work-web-library/work-database/type";
@@ -21,7 +21,7 @@ export async function createTask(database: Kysely<WorkDatabase>, input: TaskCrea
   if ((itemId === undefined) === (jobId === undefined)) throw new WorkRefusal("task-target-invalid");
   if (position !== undefined && (!Number.isInteger(position) || position < 0 || position > 2_147_483_647))
     throw new WorkRefusal("position-invalid", { position });
-  const noteText = note === undefined ? undefined : checkTaskText(note, NOTE_MAXIMUM_LENGTH, "note-invalid");
+  const noteText = note === undefined ? undefined : checkText(note, NOTE_MAXIMUM_LENGTH, "note-invalid");
   return inTransaction(database, async (transaction) => {
     let targetJobId: string;
     if (itemId !== undefined) {

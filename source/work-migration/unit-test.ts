@@ -25,6 +25,7 @@ test("names the migration table and refuses tables that aren't plain names", () 
     "0001-work",
     "0002-time-stop",
     "0003-quotation-line-unit",
+    "0004-change-order-total",
   ]);
   expect(() => createWorkMigrations({ accountTable: "account.account; drop" })).toThrow("is not a plain table name");
   expect(() => createWorkMigrations({ roleTable: "account.role; drop" })).toThrow("is not a plain table name");
@@ -483,6 +484,36 @@ test("time entries: one running per staff member, ending stops it, never ending 
   await expect(memory.database.deleteFrom("staff_member").where("id", "=", staffMemberId).execute()).rejects.toThrow(
     "time_entry_staff_member_id_fkey",
   );
+});
+
+test("an applied change order keeps the job's totals before and after it, once each", async () => {
+  const { jobId } = await job();
+  const { id: changeOrderId } = await memory.database
+    .insertInto("change_order")
+    .values({ job_id: jobId, number: 1 })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const { id: appliedId } = await memory.database
+    .insertInto("change_order_applied")
+    .values({ change_order_id: changeOrderId })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await memory.database
+    .insertInto("change_order_applied_total_before")
+    .values({ change_order_applied_id: appliedId, amount: 100 })
+    .execute();
+  await expect(
+    memory.database
+      .insertInto("change_order_applied_total_before")
+      .values({ change_order_applied_id: appliedId, amount: 200 })
+      .execute(),
+  ).rejects.toThrow("unique");
+  await expect(
+    memory.database
+      .insertInto("change_order_applied_total_after")
+      .values({ change_order_applied_id: appliedId, amount: -1 })
+      .execute(),
+  ).rejects.toThrow("check");
 });
 
 test("finishing or canceling a task ends every time entry running on it, and only those", async () => {
