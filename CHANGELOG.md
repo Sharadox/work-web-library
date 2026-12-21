@@ -16,3 +16,7 @@ What changed in each version of `@sharadox/work-web-library`, newest first.
 - Each person's feed (`selectFeed`: Now, Next, On Hold, Assigned to Others) in the plan's order (`compareFeedTasks`,
   `orderTasks`), and "Put First" (`firstPriority`).
 - The estimated finish of every job, a deterministic list schedule over the workers' capacity (`estimateJobs`).
+- Approvals (`createApproval`, `updateApproval`, `sendApproval`, `approveApproval` with its proof, `rejectApproval`,
+  `withdrawApproval`, `readApproval`, `listApprovals`) and change orders (`createChangeOrder`, `updateChangeOrder`,
+  `sendChangeOrder`, `readChangeOrder`, `applyChangeOrder`, applied when their approval is approved, with an
+  `onApplied` hook in the same transaction), and their operations (`createApprovalOperations`).
