@@ -35,9 +35,9 @@ test("refuses one not expired, a day not ahead or not a day, a job with another 
   await refuse("2027-02-01", "quotation-missing", randomUUID());
   await expireQuotations(memory.database, nextWeek);
   await refuse("2027-01-10", "valid-until-invalid");
-  await refuse("2027-02-30", "valid-until-invalid");
-  await refuse("someday", "valid-until-invalid");
-  await refuse("2027-13-45", "valid-until-invalid");
+  await refuse("2027-02-30", "date-invalid");
+  await refuse("someday", "date-invalid");
+  await refuse("2027-13-45", "date-invalid");
   const replacement = await createTestQuotation(memory.database, nextWeek, { jobId: sent.jobId, sent: true });
   await expect(
     extendQuotation(memory.database, { quotationId: sent.quotationId, validUntil: "2027-02-01" }, nextWeek),

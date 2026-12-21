@@ -311,7 +311,7 @@ typedName, ipAddress, userAgent, earlyStart }, options)` → `{ quotationId, job
   quotation past its day gets `quotation_expired`.
 - **`quotation-extend`** `extendQuotation(database, { quotationId, validUntil }, options)`: deletes
   `quotation_expired` and moves `valid_until`. Refusals: `quotation-missing`, `quotation-not-expired`,
-  `valid-until-invalid` (not a date, or before today), `job-canceled`, `job-accepted`, `quotation-open-exists`.
+  `date-invalid`, `valid-until-invalid` (before today), `job-canceled`, `job-accepted`, `quotation-open-exists`.
 - **`quotation-read`** `readQuotation(database, quotationId, options)` → `Quotation | null`: lines (with their own
   discounts and the item type's `unit`), discounts, `taxes`, totals, `state`, `file`, `terms`, `facts` (`sentAt`,
   `acceptedAt`, `declinedAt`, `withdrawnAt`, `expiredAt`), `declineReason`, `viewedCount`, `lastViewedAt` and the
