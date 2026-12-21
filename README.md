@@ -209,6 +209,64 @@ duration(dependent)` workdays. A cycle is cut where it closes.
   earliest workday and makes its job uncertain. Types `EstimateTask`, `Worker`, `WorkerAbsence`, `EstimateOptions`,
   `TaskEstimate`, `JobEstimate`, `Estimate`.
 
+### Time
+
+Staff members, time entries and labor cost. Times are `Date`s; days are `yyyy-mm-dd` in the company's time zone;
+`options` is `WorkOptions` (only `currency`, `timeZone` and `now` are read).
+
+- **`staff-member`** `normalizeStaffMemberName(name)` (trimmed, 1 to 200: `staff-member-name-invalid`),
+  `STAFF_MEMBER_NAME_MAXIMUM_LENGTH`, `selectStaffMembers(database)`, `toStaffMember(row)`; types `StaffMember`
+  (`{ id, name, accountId, createdAt }`), `HourlyCost` (`{ id, staffMemberId, amount: Money, effectiveFrom }`).
+- **`staff-member-create`** `createStaffMember(database, { name, accountId? })` → id. The platform copies the
+  Account's Name. Refusals: `staff-member-name-invalid`, `account-taken`.
+- **`staff-member-update`** `updateStaffMember(database, { staffMemberId, name })` (the platform calls it whenever a
+  linked Account's Name changes). Refusals: `staff-member-name-invalid`, `staff-member-missing`.
+- **`staff-member-link`** `linkStaffMember(database, { staffMemberId, accountId })` (again: nothing changes).
+  Refusals: `staff-member-missing`, `staff-member-linked`, `account-taken`.
+- **`staff-member-unlink`** `unlinkStaffMember(database, staffMemberId)`, keeping the name and the time. Refusal:
+  `staff-member-missing`.
+- **`staff-member-read`** `readStaffMember(database, staffMemberId)` → `StaffMember` or null.
+- **`staff-member-list`** `listStaffMembers(database)` → every one, by name.
+- **`account-staff-member-read`** `readAccountStaffMember(database, accountId)` → the Account's `StaffMember` or null.
+- **`hourly-cost-set`** `setHourlyCost(database, { staffMemberId, amount, effectiveFrom })`, replacing the one of that
+  date. Refusals: `hourly-cost-invalid`, `date-invalid`, `staff-member-missing`.
+- **`hourly-cost-list`** `listHourlyCosts(database, staffMemberId, { currency })` → `HourlyCost[]`, the oldest first.
+- **`date-check`** `checkDate(date)` → the date, or the refusal `date-invalid`.
+- **`time-entry`** `selectTimeEntries(database)`, `toTimeEntry(row, now)`, `readTimeEntry(database, id, now)`,
+  `isTaskClosed`, `lockStaffMember` (`staff-member-missing`), `lockTask` (`task-missing`),
+  `checkManualTime(startedAt, minutes, now)`, `TIME_ENTRY_START`, `TIME_ENTRY_MINUTES_MAXIMUM` (1440); types
+  `TimeEntry` (`{ id, taskId, jobId, staffMemberId, staffMemberName, startedAt, endedAt, minutes, running, manual,
+labor }`: minutes rounded, up to now while running) and `TimeEntryFilter`.
+- **`time-entry-start`** `startTimeEntry(database, { taskId, staffMemberId }, options)` → id. Refusals:
+  `staff-member-missing`, `task-missing`, `task-closed` (finished or canceled), `time-entry-running` (one per person).
+- **`time-entry-stop`** `stopTimeEntry(database, { staffMemberId }, options)` → the ended `TimeEntry`. Refusals:
+  `staff-member-missing`, `time-entry-not-running`.
+- **`time-entry-create`** `createManualTimeEntry(database, { taskId, staffMemberId, startedAt, minutes }, options)` →
+  id, on any task (finished ones too). Refusals: `time-entry-start-invalid`, `time-entry-minutes-invalid` (whole, 1 to
+  1440), `time-entry-future` (ending after now), `staff-member-missing`, `task-missing`.
+- **`time-entry-update`** `updateTimeEntry(database, { timeEntryId, startedAt?, minutes?, endedAt? }, options)`: a
+  typed-in entry's start and minutes, a timed one's end. Refusals: `time-entry-missing`, `time-entry-running`,
+  `time-entry-manual`, `time-entry-not-manual`, `time-entry-end-invalid`, `time-entry-future`, and those of creating.
+- **`time-entry-delete`** `deleteTimeEntry(database, timeEntryId)`. Refusal: `time-entry-missing`.
+- **`time-entry-list`** `listTimeEntries(database, { taskId?, jobId?, staffMemberId?, from?, to? }, options)` →
+  `TimeEntry[]`, the latest start first. Refusals: `date-invalid`, `date-range-invalid`.
+- **`running-time-entry-read`** `readRunningTimeEntry(database, staffMemberId, options)` → the timer bar's entry or
+  null.
+- **`time-cost`** `costTime(database, entries, options)` → `TimeCostLine[]` (`{ staffMemberId, staffMemberName,
+minutes, cost, uncostedMinutes }`, by name): each entry at the hourly cost effective on its day (the latest
+  `effective_from` on or before it); none known counts in `uncostedMinutes`; each line rounded once, half up. Types
+  `TimeCostLine`, `JobLabor`, `TimeReport`, `TimeReportLine`.
+- **`job-labor-read`** `readJobLabor(database, jobId, options)` → `JobLabor` (`{ jobId, staffMembers, minutes, cost,
+uncostedMinutes }`): the time on the job's tasks whose task type has `task_type_labor`, for Profit per Job. Refusal:
+  `job-missing`.
+- **`time-by-person-read`** `readTimeByPerson(database, { from, to }, options)` → `TimeReport` (each person's
+  minutes, `laborMinutes`, cost and `uncostedMinutes`, and the totals; an entry counts whole on the day it starts).
+  Refusals: `date-invalid`, `date-range-invalid`.
+- **`time-operation`** `createTimeOperations(options)` → `time-entry-start` (create), `time-entry-stop` (write),
+  `time-entry-create` (create), `time-entry-update` (write), `time-entry-delete` (delete), `time-entry-list` (read; at
+  least one filter), `staff-list`, `staff-read` (with its hourly costs) (read), `staff-create`, `staff-update`,
+  `staff-link`, `staff-unlink`, `staff-hourly-cost-set` (write), `report-time-read`, `job-labor-read` (read).
+
 ## License
 
 Licença de Código Aberto Sharadox (Sharadox Open Source License), versão 0.3.0. See [LICENSE.md](LICENSE.md): the
