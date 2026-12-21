@@ -85,6 +85,8 @@ export const WORK_WORDS = {
     itemType: { en: "Item Type", pt: "Tipo de Artigo" },
     unitPrice: { en: "Unit Price", pt: "Preço Unitário" },
     amount: { en: "Amount", pt: "Valor" },
+    editPrice: { en: "Edit Price", pt: "Editar Preço" },
+    noPrice: { en: "No Price", pt: "Sem Preço" },
     priceInvalid: { en: "Type an Amount, Like 12.50.", pt: "Escreva um Valor, como 12,50." },
     addItem: { en: "Add Item", pt: "Adicionar Artigo" },
     itemAdded: { en: "Item added.", pt: "Artigo adicionado." },
@@ -101,8 +103,9 @@ export const WORK_WORDS = {
     discount: { en: "Discount", pt: "Desconto" },
     net: { en: "Net", pt: "Valor sem IVA" },
     vat: { en: "VAT", pt: "IVA" },
+    on: { en: "on", pt: "sobre" },
     total: { en: "Total", pt: "Total" },
-    validity: { en: "Valid For (Days)", pt: "Válido por (Dias)" },
+    totals: { en: "Totals", pt: "Totais" },
     send: { en: "Send", pt: "Enviar" },
     sent: { en: "Quotation sent.", pt: "Orçamento enviado." },
     validUntil: { en: "Valid Until", pt: "Válido até" },
@@ -163,6 +166,7 @@ export const WORK_WORDS = {
   },
   unit: {
     piece: { en: "pcs", pt: "un." },
+    unit: { en: "pcs", pt: "un." },
     meter: { en: "m", pt: "m" },
     "square-meter": { en: "m²", pt: "m²" },
   },
@@ -272,6 +276,16 @@ export function explainWorkRefusal({ reason }: { reason: string }, locale: WorkL
 
 /** The locale's language tag for numbers, money and dates. */
 const TAGS = { en: "en-GB", pt: "pt-PT" } as const satisfies Record<WorkLocale, string>;
+
+/**
+ * The locale's language tag, for the pieces that take one (`MoneyField`, `NumberField`).
+ *
+ * @example
+ * localeTag("pt"); // "pt-PT"
+ */
+export function localeTag(locale: WorkLocale): string {
+  return TAGS[locale];
+}
 
 /**
  * An amount written the locale's way.

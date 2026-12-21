@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   explainWorkRefusal,
+  localeTag,
   say,
   STATE_TONES,
   WORK_WORDS,
@@ -40,6 +41,7 @@ test("writes money, days, quantities and rates the locale's way", () => {
   expect(writeQuantity("2.5", "meter", "pt")).toBe("2,5 m");
   expect(writeQuantity(1, "piece", "en")).toBe("1 pcs");
   expect(writeRate(2300, "en")).toBe("23%");
+  expect(localeTag("pt")).toBe("pt-PT");
   expect(writeRate(600, "pt")).toMatch(/^6\s?%$/u);
 });
 
