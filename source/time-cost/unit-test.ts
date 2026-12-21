@@ -50,3 +50,17 @@ test("costs each entry at the hourly cost effective on its day in the company's 
   ]);
   expect(await costTime(memory.database, [], options)).toEqual([]);
 });
+
+test("two staff members of the same name come in the order of their ids", async () => {
+  const { taskId } = await fixture.task();
+  const first = await fixture.staffMember("Rui");
+  const second = await fixture.staffMember("Rui");
+  for (const staffMemberId of [second, first])
+    await createManualTimeEntry(
+      memory.database,
+      { taskId, staffMemberId, startedAt: new Date("2027-03-01T10:00:00Z"), minutes: 10 },
+      options,
+    );
+  const lines = await costTime(memory.database, await listTimeEntries(memory.database, { taskId }, options), options);
+  expect(lines.map(({ staffMemberId }) => staffMemberId)).toEqual([first, second].sort());
+});
