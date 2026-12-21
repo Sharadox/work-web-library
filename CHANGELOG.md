@@ -24,3 +24,9 @@ What changed in each version of `@sharadox/work-web-library`, newest first.
   one), views, acceptance with its proof and an `onAccepted` hook in the same transaction, declining, withdrawing,
   the hourly expiry and extending (`readQuotation`, `listQuotations`), and their operations
   (`createQuotationOperations`).
+- Tasks from the database: made from templates (`createItemTasks`, `createJobTasks`), their work-side blockers
+  (`readTaskBlockers`) merged with other libraries' (`readOutsideBlockers`, `readOutsideDates`), states, reading and
+  listing, notes, the transitions (finishing or canceling the last one delivers the job), assignees, priorities ("Put
+  First"), start and due days, dependencies (loops and other jobs refused), and their operations
+  (`createTaskOperations`).
+- Each person's feed and the estimate read from the database (`readFeedTasks`, `readFeed`, `estimateWork`).
