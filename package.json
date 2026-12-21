@@ -64,6 +64,7 @@
   },
   "dependencies": {
     "@sharadox/database-web-library": "0.8.0-development.56",
+    "@sharadox/interface-web-library": "0.5.1-development.47",
     "@sharadox/money-web-library": "0.1.0-development.0",
     "@sharadox/time-web-library": "0.5.0-development.65",
     "@sharadox/web-library": "^0.11.1",
