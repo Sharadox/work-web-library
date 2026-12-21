@@ -409,6 +409,7 @@ taskTypeId, position?, note? })` → task id (after the last of its item's or jo
   `task-start-set`, `task-deadline-set`, `task-dependency-add`, `task-dependency-remove` (write), `feed-read` and
   `feed-estimate-read` (read). `feed-read` and `task-first-put` act for the caller: the application fills
   `accountId` and `roleIds` from the session. Type `TaskOperationOptions` (`readWorkers(database)` → `Worker[]`).
+
 ### Approvals and change orders
 
 The client approves materials, samples, designs and the changes after acceptance (change orders). Each function runs
