@@ -6,6 +6,16 @@ The guide for any agent (or person) working in this repository. It is vendor-neu
 
 Work for web applications: quotations, jobs, items, tasks and their dependencies, priorities, dates, holds, approvals, change orders, time entries and each person's feed of tasks.
 
+## Where it fits
+
+A library of the platform (see the workspace's `plan/2026-12-21-platform.md`, Libraries, Data model, States and Feed):
+it holds no other domain library's code (a job's client party, a visit's address and a quotation's file are ids listed
+in `WORK_OUTSIDE_REFERENCES`, keyed by the application) and doesn't depend on the account system (the platform gives
+the account tables' names to `migrateWork`). Its tables follow the workspace's Database rules, built with
+database-web-library's helpers; its migrations are forward only (add a new numbered one, never edit an applied one).
+States are computed from facts by pure functions; every action is also a declared operation; every screen's words are
+in English and Portuguese.
+
 ## Layout
 
 - `source/`: the code, one thing per folder named after it (`index.ts(x)`, with `type.ts`, `index.module.scss`, `unit-test.ts(x)`, `benchmark-test.ts` beside it); imports use the package name (`@sharadox/<repository>/…`), never `@/`
