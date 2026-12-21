@@ -18,7 +18,7 @@ export async function lockJob(
 ): Promise<LockedJob> {
   const job = await database
     .selectFrom("job")
-    .select(["id"])
+    .select(["id", "title"])
     .select([
       sql<boolean>`exists (select 1 from job_canceled where job_canceled.job_id = job.id)`.as("canceled"),
       sql<boolean>`exists (select 1 from job_closed where job_closed.job_id = job.id)`.as("closed"),

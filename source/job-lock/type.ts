@@ -1,6 +1,7 @@
 /** A locked job's facts. */
 export interface LockedJob {
   id: string;
+  title: string;
   /** `job_canceled`. */
   canceled: boolean;
   /** `job_closed`. */

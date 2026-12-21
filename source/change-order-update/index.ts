@@ -1,10 +1,10 @@
 import type { Kysely } from "kysely";
+import { checkText } from "@sharadox/work-web-library/value-check";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
-import { normalizeTypedText } from "@sharadox/work-web-library/approval";
 import { lockApproval } from "@sharadox/work-web-library/approval-lock";
 import { checkApprovalTransition } from "@sharadox/work-web-library/approval-state";
 import { findChangeOrder } from "@sharadox/work-web-library/change-order-find";
-import { lockChangeableJob } from "@sharadox/work-web-library/change-order-job-lock";
+import { lockJob } from "@sharadox/work-web-library/job-lock";
 import { deletePendingItems } from "@sharadox/work-web-library/change-order-pending-delete";
 import { checkChangeOrderChanges, writeChangeOrderChanges } from "@sharadox/work-web-library/change-order-write";
 import { TITLE_MAXIMUM_LENGTH } from "@sharadox/work-web-library/work";
@@ -24,13 +24,12 @@ export async function updateChangeOrder(
   database: Kysely<WorkDatabase>,
   { changeOrderId, title, addItems, removeItemIds, priceChanges }: ChangeOrderUpdate,
 ): Promise<void> {
-  const typedTitle =
-    title === undefined ? undefined : normalizeTypedText(title, TITLE_MAXIMUM_LENGTH, "approval-title-invalid");
+  const typedTitle = title === undefined ? undefined : checkText(title, TITLE_MAXIMUM_LENGTH, "approval-title-invalid");
   return inTransaction(database, async (transaction) => {
     const changeOrder = await findChangeOrder(transaction, changeOrderId);
     const approval = await lockApproval(transaction, changeOrder.approvalId);
     if (checkApprovalTransition(approval.state, "send")) throw new WorkRefusal("approval-not-draft");
-    await lockChangeableJob(transaction, changeOrder.jobId);
+    await lockJob(transaction, changeOrder.jobId);
     const keptAdds =
       addItems ??
       (

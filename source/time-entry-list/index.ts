@@ -1,7 +1,7 @@
 import { sql, type Kysely } from "kysely";
 import { addDays } from "@sharadox/time-web-library/day-add";
 import { zonedTime } from "@sharadox/time-web-library/zoned-time";
-import { checkDate } from "@sharadox/work-web-library/date-check";
+import { checkDate } from "@sharadox/work-web-library/value-check";
 import { currentTime } from "@sharadox/work-web-library/work";
 import { selectTimeEntries, TIME_ENTRY_START, toTimeEntry } from "@sharadox/work-web-library/time-entry";
 import { WorkRefusal } from "@sharadox/work-web-library/work-refusal";

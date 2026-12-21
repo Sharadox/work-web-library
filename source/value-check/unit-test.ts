@@ -16,7 +16,7 @@ test("trims a typed text and refuses an empty or long one with the reason given"
 
 test("accepts real calendar dates only", () => {
   expect(checkDate("2028-02-29")).toBe("2028-02-29");
-  for (const wrong of ["2027-02-29", "2027-13-01", "27-01-01", "2027-1-1", "tomorrow"]) {
+  for (const wrong of ["2027-02-29", "2027-13-01", "27-01-01", "2027-1-1", " 2027-01-01", "tomorrow"]) {
     expect(() => checkDate(wrong)).toThrow("date-invalid");
   }
 });
@@ -24,6 +24,8 @@ test("accepts real calendar dates only", () => {
 test("accepts whole priorities a Postgres integer holds", () => {
   expect(checkPriority(-5)).toBe(-5);
   expect(checkPriority(2_147_483_647)).toBe(2_147_483_647);
+  expect(checkPriority(-2_147_483_648)).toBe(-2_147_483_648);
+  expect(() => checkPriority(-2_147_483_649)).toThrow("priority-invalid");
   expect(() => checkPriority(1.5)).toThrow("priority-invalid");
   expect(() => checkPriority(2_147_483_648)).toThrow("priority-invalid");
 });

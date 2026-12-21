@@ -4,7 +4,7 @@ import { WorkRefusal } from "@sharadox/work-web-library/work-refusal";
 /** A kebab-case identifier or key, as every configuration row has. */
 export const IDENTIFIER_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** The largest and smallest Postgres `integer`. */
+/** The largest Postgres `integer` (the smallest is one below its negative). */
 const INTEGER_MAXIMUM = 2_147_483_647;
 
 /**
@@ -39,7 +39,8 @@ export function checkDate(value: string): string {
  * checkPriority(10); // 10
  */
 export function checkPriority(value: number): number {
-  if (!Number.isInteger(value) || Math.abs(value) > INTEGER_MAXIMUM) throw new WorkRefusal("priority-invalid");
+  if (!Number.isInteger(value) || value > INTEGER_MAXIMUM || value < -INTEGER_MAXIMUM - 1)
+    throw new WorkRefusal("priority-invalid", { value });
   return value;
 }
 

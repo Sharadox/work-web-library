@@ -1,5 +1,6 @@
 import { sql, type Kysely } from "kysely";
-import { normalizeTypedText } from "@sharadox/work-web-library/approval";
+import { copyBasePrice } from "@sharadox/work-web-library/item-base-price-copy";
+import { checkText } from "@sharadox/work-web-library/value-check";
 import { DESCRIPTION_MAXIMUM_LENGTH, QUANTITY_MAXIMUM } from "@sharadox/work-web-library/work";
 import { WorkRefusal } from "@sharadox/work-web-library/work-refusal";
 import type { ChangeOrderChanges, ChangeOrderItemAdd } from "@sharadox/work-web-library/change-order/type";
@@ -41,7 +42,7 @@ export function checkChangeOrderChanges({
     if (item.unitAmount !== undefined) checkAmount(item.unitAmount);
     return {
       ...item,
-      description: normalizeTypedText(item.description, DESCRIPTION_MAXIMUM_LENGTH, "item-description-invalid"),
+      description: checkText(item.description, DESCRIPTION_MAXIMUM_LENGTH, "item-description-invalid"),
     };
   });
   priceChanges.forEach(({ unitAmount }) => checkAmount(unitAmount));
@@ -136,8 +137,7 @@ export async function writeChangeOrderChanges(
       .where("item_type.id", "=", item.itemTypeId)
       .executeTakeFirst();
     if (!type) throw new WorkRefusal("item-type-missing");
-    const unitAmount = item.unitAmount ?? type.amount;
-    if (unitAmount === null) throw new WorkRefusal("item-price-missing");
+    if (item.unitAmount === undefined && type.amount === null) throw new WorkRefusal("item-price-missing");
     const { id } = await transaction
       .insertInto("item")
       .values({
@@ -157,11 +157,13 @@ export async function writeChangeOrderChanges(
       .insertInto("change_order_item_added")
       .values({ item_id: id, change_order_id: changeOrderId })
       .execute();
-    await transaction
-      .insertInto("item_price")
-      .values({ item_id: id, unit_amount: unitAmount, tax_rate_id: type.tax_rate_id })
-      .execute();
-    if (item.unitAmount !== undefined)
+    if (item.unitAmount === undefined) await copyBasePrice(transaction, { itemId: id });
+    else {
+      await transaction
+        .insertInto("item_price")
+        .values({ item_id: id, unit_amount: item.unitAmount, tax_rate_id: type.tax_rate_id })
+        .execute();
       await transaction.insertInto("item_price_manual").values({ item_id: id }).execute();
+    }
   }
 }
