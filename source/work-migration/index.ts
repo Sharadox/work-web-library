@@ -878,6 +878,28 @@ function timeMigration(schema: string): string {
 }
 
 /**
+ * 0002: finishing or canceling a task ends every time entry running on it, at the fact's time (its `created_at`), or
+ * just after the entry's start when that is later (another clock), which deletes its `time_entry_running`.
+ */
+function timeStopMigration(schema: string): string {
+  return `
+      create function task_time_entry_stop() returns trigger
+      language plpgsql set search_path = ${schema} as $$
+      begin
+        insert into time_entry_end (time_entry_id, ended_at)
+          select entry.id, greatest(new.created_at, entry.created_at + interval '1 millisecond')
+          from time_entry_running running join time_entry entry on entry.id = running.time_entry_id
+          where entry.task_id = new.task_id;
+        return null;
+      end $$;
+      create trigger task_time_entry_stop after insert on task_finished
+        for each row execute function task_time_entry_stop();
+      create trigger task_time_entry_stop after insert on task_canceled
+        for each row execute function task_time_entry_stop();
+`;
+}
+
+/**
  * work-web-library's migrations, forward only, for `migrate` (or `migrateWork`, which runs them in the right schema):
  * the work's tables in `schema` (`platform` unless told), acceptances, approvals, assignees and staff links
  * referencing `accountTable` (`account.account`), task types' performers `roleTable` (`account.role`), and the audit
@@ -907,5 +929,8 @@ export function createWorkMigrations({
       ${approvalMigration(schema, accountTable)}
       ${timeMigration(schema)}
 `;
-  return [{ name: "0001-work", sql }];
+  return [
+    { name: "0001-work", sql },
+    { name: "0002-time-stop", sql: timeStopMigration(schema) },
+  ];
 }

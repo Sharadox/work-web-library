@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { sql } from "kysely";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import {
@@ -17,10 +18,18 @@ afterAll(() => memory.close());
 
 test("names the migration table and refuses tables that aren't plain names", () => {
   expect(WORK_MIGRATION_TABLE).toBe("work_migration");
-  expect(createWorkMigrations().map(({ name }) => name)).toEqual(["0001-work"]);
+  expect(createWorkMigrations().map(({ name }) => name)).toEqual(["0001-work", "0002-time-stop"]);
   expect(() => createWorkMigrations({ accountTable: "account.account; drop" })).toThrow("is not a plain table name");
   expect(() => createWorkMigrations({ roleTable: "account.role; drop" })).toThrow("is not a plain table name");
   expect(createWorkMigrations({ schema: "shop" })[0]!.sql).toContain("set search_path = shop");
+});
+
+test("never changes an applied migration", () => {
+  const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+  expect(sha256(createWorkMigrations()[0]!.sql)).toBe(
+    "f80842b740e43f7af5d512845ec344e6d8a7a64873e2427275a9d3697cc16fc7",
+  );
+  expect(createWorkMigrations({ schema: "shop" })[1]!.sql).toContain("set search_path = shop");
 });
 
 test("lists every table it makes", async () => {
@@ -466,6 +475,59 @@ test("time entries: one running per staff member, ending stops it, never ending 
   await expect(memory.database.deleteFrom("staff_member").where("id", "=", staffMemberId).execute()).rejects.toThrow(
     "time_entry_staff_member_id_fkey",
   );
+});
+
+test("finishing or canceling a task ends every time entry running on it, and only those", async () => {
+  const { taskIds } = await job();
+  const [finished, canceled, other] = taskIds as [string, string, string];
+  const staff = async (name: string) =>
+    (await memory.database.insertInto("staff_member").values({ name }).returning("id").executeTakeFirstOrThrow()).id;
+  const [rosa, joana, rui] = [await staff("Rosa"), await staff("Joana"), await staff("Rui")];
+  const start = async (taskId: string, staffMemberId: string, createdAt = new Date("2099-01-04T09:00:00Z")) => {
+    const { id } = await memory.database
+      .insertInto("time_entry")
+      .values({ task_id: taskId, staff_member_id: staffMemberId, created_at: createdAt })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await memory.database
+      .insertInto("time_entry_running")
+      .values({ time_entry_id: id, staff_member_id: staffMemberId })
+      .execute();
+    return id;
+  };
+  const ends = async () =>
+    Object.fromEntries(
+      (
+        await memory.database
+          .selectFrom("time_entry_end")
+          .innerJoin("time_entry", "time_entry.id", "time_entry_end.time_entry_id")
+          .select(["time_entry_id", "ended_at"])
+          .where("time_entry.task_id", "in", taskIds)
+          .execute()
+      ).map((row) => [row.time_entry_id, row.ended_at.toISOString()]),
+    );
+  // An entry started in the future (another clock) still ends after it starts.
+  const rosaEntry = await start(finished, rosa);
+  const joanaEntry = await start(finished, joana, new Date("2026-01-04T09:00:00Z"));
+  const ruiEntry = await start(other, rui);
+  await memory.database.insertInto("task_started").values({ task_id: finished }).execute();
+  await memory.database
+    .insertInto("task_finished")
+    .values({ task_id: finished, created_at: new Date("2026-06-01T10:00:00Z") })
+    .execute();
+  expect(await ends()).toEqual({
+    [rosaEntry]: "2099-01-04T09:00:00.001Z",
+    [joanaEntry]: "2026-06-01T10:00:00.000Z",
+  });
+  const running = async () =>
+    (await memory.database.selectFrom("time_entry_running").select("time_entry_id").execute()).map(
+      ({ time_entry_id }) => time_entry_id,
+    );
+  expect(await running()).toEqual([ruiEntry]);
+  const rosaAgain = await start(canceled, rosa, new Date("2026-01-05T09:00:00Z"));
+  await memory.database.insertInto("task_canceled").values({ task_id: canceled }).execute();
+  expect(Object.keys(await ends())).toContain(rosaAgain);
+  expect(await running()).toEqual([ruiEntry]);
 });
 
 test("deleting an Account deletes only its links", async () => {
