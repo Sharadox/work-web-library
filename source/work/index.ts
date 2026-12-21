@@ -1,3 +1,4 @@
+import { zonedParts } from "@sharadox/time-web-library/zoned-time";
 import type { WorkOptions } from "@sharadox/work-web-library/work/type";
 
 /** The longest job title, approval title or discount description. */
@@ -36,4 +37,14 @@ export const EXAMPLE_WORK_OPTIONS: WorkOptions = {
  */
 export function currentTime(options: Pick<WorkOptions, "now">): Date {
   return options.now ? options.now() : new Date();
+}
+
+/**
+ * Today's date (`yyyy-mm-dd`) in the company's time zone, by the options' clock.
+ *
+ * @example
+ * currentDay({ timeZone: "Europe/Lisbon", now: () => new Date("2027-01-04T23:30:00Z") }); // "2027-01-04"
+ */
+export function currentDay(options: Pick<WorkOptions, "now" | "timeZone">): string {
+  return zonedParts(currentTime(options), options.timeZone).date;
 }
