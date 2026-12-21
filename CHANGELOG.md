@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/work-web-library`, newest first.
 
+## 0.1.1
+
+Pins the platform's shared development builds: interface-web-library 0.5.0-development.43 and money-web-library 0.1.1-development.7, so every platform library gets one copy of each.
+
 ## 0.1.0
 
 - The work's tables, built with database-web-library's schema helpers (UUIDv7 ids, audit columns, one table per type
