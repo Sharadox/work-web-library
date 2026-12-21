@@ -88,10 +88,11 @@ function TaskList({
 }
 
 /** The items, each with its state and tasks, then the job's own tasks. */
-function JobItems({ locale, items, tasks, taskTypes }: Omit<JobViewProperties, "job">) {
+function JobItems({ locale, items, tasks, taskTypes, audience }: Omit<JobViewProperties, "job">) {
+  const staff = audience === "staff";
   const list = use(items);
   const all = use(tasks);
-  const jobTasks = all.filter((task) => task.itemId === null);
+  const jobTasks = staff ? all.filter((task) => task.itemId === null) : [];
   return (
     <>
       <section className={styles.section}>
@@ -122,7 +123,7 @@ function JobItems({ locale, items, tasks, taskTypes }: Omit<JobViewProperties, "
                         {say(WORK_WORDS.itemState[state], locale)}
                       </StatusBadge>
                     </div>
-                    <TaskList locale={locale} tasks={own} all={all} taskTypes={taskTypes} />
+                    {staff && <TaskList locale={locale} tasks={own} all={all} taskTypes={taskTypes} />}
                   </div>
                 </Card>
               </article>
@@ -143,14 +144,14 @@ function JobItems({ locale, items, tasks, taskTypes }: Omit<JobViewProperties, "
 }
 
 /**
- * A job's page for its staff: its number, title, state, dates and how many tasks are done; its items, each with its
+ * A job's page: its number, title, state, dates and how many tasks are done; its items, each with its
  * quantity, state (`readItemState`) and tasks (each with its state and the tasks it waits for); then the job's own
- * tasks. Each part reads its own data inside its own `Suspense`, showing its card with a skeleton meanwhile.
+ * tasks (for the staff; the client, `audience="client"`, sees the items' states without the tasks). Each part reads its own data inside its own `Suspense`, showing its card with a skeleton meanwhile.
  *
  * @example
  * <JobView locale="en" job={readJob(database, jobId, options)} items={listItems(…)} tasks={listTasks(…)} taskTypes={names} />
  */
-export function JobView({ locale, job, items, tasks, taskTypes }: JobViewProperties) {
+export function JobView({ locale, job, items, tasks, taskTypes, audience = "staff" }: JobViewProperties) {
   const loading = say(WORK_WORDS.common.loading, locale);
   return (
     <div className={styles.job}>
@@ -171,7 +172,7 @@ export function JobView({ locale, job, items, tasks, taskTypes }: JobViewPropert
           </section>
         }
       >
-        <JobItems locale={locale} items={items} tasks={tasks} taskTypes={taskTypes} />
+        <JobItems locale={locale} items={items} tasks={tasks} taskTypes={taskTypes} audience={audience} />
       </Suspense>
     </div>
   );

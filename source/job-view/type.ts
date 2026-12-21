@@ -13,4 +13,9 @@ export interface JobViewProperties {
   tasks: Promise<TaskSummary[]>;
   /** Each task type's name ("Sewing"), by id. */
   taskTypes: Readonly<Record<string, string>>;
+  /**
+   * Who looks: "staff" (the default) sees every item's tasks and the job's own; "client" sees the job's state, dates
+   * and progress and each item's state, without the tasks.
+   */
+  audience?: "staff" | "client";
 }

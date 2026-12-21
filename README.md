@@ -634,6 +634,54 @@ changeOrderId)`. Types in `change-order/type`: `ChangeOrderCreate`, `ChangeOrder
 - **`test-approval-data`** `createTestApprovalJob(database, { accepted?, canceled? })` → a job with two priced items,
   their tasks, a job task, item types with and without a base price, and an accepted quotation, for tests.
 
+### Screens
+
+React pieces for the work's pages, in English and European Portuguese (`locale: "en" | "pt"`), built from
+`@sharadox/interface-web-library` (buttons, cards, dialogs, fields, badges, skeletons, notifications) and
+`@sharadox/money-web-library`'s `MoneyField`, styled by the interface's custom properties (`InterfaceTheme`). They
+follow the application rules: each part reads its data inside its own `Suspense`, showing its real card with a skeleton
+meanwhile; every change shows at once with a loader on its button, a notification once answered (`useScreenAction`:
+place them inside a `ToastProvider`), and goes back when refused; labels in Title Case; boxes wrap down to 320 px.
+Actions are the application's server actions, each answering `null` once done or a refusal `{ reason }`, which the
+screens explain in the page's language; the page then reads its data again (`updateTag`). The work's own words come
+from one module.
+
+- **`work-words`** `WORK_WORDS` (every word of the screens, `{ en, pt }`: feed, timer, job, quotation, approval,
+  units, blockers, every state, refusals), `say(text, locale)`, `explainWorkRefusal({ reason }, locale)` (a known
+  refusal's words, else "That didn't work"), `writeMoney(money, locale)`, `writeDay("yyyy-mm-dd", locale)`,
+  `writeQuantity(quantity, unit, locale)`, `writeRate(basisPoints, locale)`, `localeTag(locale)` (`en-GB`, `pt-PT`),
+  `STATE_TONES` (each state's badge tone). Types `WorkLocale`, `WorkText`.
+- **`feed-view`** `<FeedView locale feed names timer? jobHref? onStart onFinish onHold onResume onPutFirst
+onTimerStart? onTimerStop? />`: a person's feed (`readFeed`): Now, Next (with what each task waits for), On Hold,
+  Assigned to Others (no buttons), in the feed's order; each task's type name (`names.taskTypes`), item
+  (`names.items`), state, urgency, due day and job number (a link when `jobHref` is given); Start, Finish, Resume,
+  and in "More" Put First (to the top at once) and Put on Hold (asking why); the timer bar with the running task
+  (`time-entry-running-read`) and Stop Timer, and Start Timer on a started task.
+- **`job-view`** `<JobView locale job items tasks taskTypes audience? />`: a job's page: number, title, state, start,
+  deadline and estimated finish, the share of tasks done; each item with its quantity, state (`readItemState`) and,
+  for the staff, its tasks with their states and the tasks they wait for, then the job's own tasks;
+  `audience="client"` shows the same without the tasks.
+- **`quotation-editor`** `<QuotationEditor locale currency items totals discounts itemTypes editable? onItemAdd
+onItemRemove onPriceSet onDiscountAdd onDiscountRemove onSend />`: the staff's quotation for a job not yet accepted:
+  its lines with quantity, unit price (Edit Price, Save, Cancel), VAT rate and Remove; Add Item (type, description,
+  quantity); the job's discounts (a percentage or a fixed amount) with Add Discount and Remove; the totals with VAT per
+  rate (`totals` null while an item has no price, saying so); Send. `editable={false}` shows it read-only. Types
+  `QuotationEditorItemType`, `QuotationEditorItemAdd`, `QuotationEditorDiscountAdd`.
+- **`quotation-client-view`** `<QuotationClientView locale quotation termsHref pdfHref? onAccept onDecline />`: the
+  client's quotation (`readQuotation`): number, state, last valid day, its lines in a table that scrolls on its own
+  on narrow screens (each discount under its line), the totals, the terms and the PDF (opened beside the page, so the
+  answer typed stays); while sent, Accept once the full name is typed and the terms ticked (with the early start
+  choice: `onAccept({ typedName, earlyStart })`, the proof coming from the trusted context), or Decline with an
+  optional reason (`onDecline(reason | null)`).
+- **`approval-view`** `<ApprovalView locale approvals onApprove? onReject? onSend? onWithdraw? />`: a job's approvals
+  (`{ approval, changeOrder }`): title, kind, state, description; a change order's added, removed and repriced items
+  and the job's total before, after and the difference ("Not yet known" while null); the client's Approve and Reject
+  (asking why), the staff's Send to Client and Withdraw, each shown only when given and allowed by the state.
+- **`quotation-total`** `<QuotationTotal locale totals />`: the subtotal, discounts, net, VAT per rate on its base and
+  total of a quotation or a job's totals, used by the editor and the client's view.
+
+There are no visual tests yet: the interface library's visual harness isn't exported, and this library has none.
+
 ## License
 
 Licença de Código Aberto Sharadox (Sharadox Open Source License), versão 0.3.0. See [LICENSE.md](LICENSE.md): the

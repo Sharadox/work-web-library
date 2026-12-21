@@ -125,3 +125,12 @@ test("an item without tasks says so", async () => {
     within(screen.getByRole("heading", { name: "Cushion" }).closest("article")!).getByText("No tasks yet."),
   ).toBeTruthy();
 });
+
+test("the client sees the job, its progress and each item's state, without the tasks", async () => {
+  await act(async () => render(view({ audience: "client" })));
+  expect(screen.getByRole("progressbar", { name: "Tasks Done" })).toBeTruthy();
+  const fabric = within(screen.getByRole("heading", { name: "Curtain fabric" }).closest("article")!);
+  expect(fabric.getByText("Blocked")).toBeTruthy();
+  expect(screen.queryByText("Cutting")).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Job Tasks" })).toBeNull();
+});

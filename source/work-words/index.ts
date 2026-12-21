@@ -130,6 +130,7 @@ export const WORK_WORDS = {
     declined: { en: "Quotation declined.", pt: "Orçamento recusado." },
     declineTitle: { en: "Decline the Quotation", pt: "Recusar o Orçamento" },
     reason: { en: "Reason (Optional)", pt: "Motivo (Opcional)" },
+    declineConfirm: { en: "Decline", pt: "Recusar" },
     answered: { en: "This quotation can no longer be answered.", pt: "Este orçamento já não pode ser respondido." },
   },
   approval: {
