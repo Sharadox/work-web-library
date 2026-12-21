@@ -1,3 +1,4 @@
+import { createOperationContext } from "@sharadox/work-web-library/operation-context";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createTestWorkDatabase } from "@sharadox/work-web-library/test-work-database";
 import { createTimeFixture } from "@sharadox/work-web-library/time-entry/test-fixture";
@@ -18,9 +19,9 @@ let clock = new Date("2027-01-04T09:00:00Z");
 const operations = createTimeOperations({ ...EXAMPLE_WORK_OPTIONS, now: () => clock });
 
 /** Calls an operation as an API would: the JSON body parsed by its input, the answer checked by its output. */
-async function call(name: keyof typeof operations, body: unknown) {
+async function call(name: keyof typeof operations, body: unknown, context = createOperationContext()) {
   const operation = operations[name] as unknown as WorkOperation;
-  const answer = await operation.run(memory.database, operation.input.parse(JSON.parse(JSON.stringify(body))));
+  const answer = await operation.run(memory.database, operation.input.parse(JSON.parse(JSON.stringify(body))), context);
   return operation.output.parse(answer);
 }
 
@@ -32,6 +33,7 @@ test("declares every operation once, named after its key, with its way and words
     "time-entry-update": "write",
     "time-entry-delete": "delete",
     "time-entry-list": "read",
+    "time-entry-running-read": "read",
     "staff-list": "read",
     "staff-read": "read",
     "staff-create": "write",
@@ -99,4 +101,24 @@ test("refuses input that isn't shaped right before anything runs", () => {
   expect(operations["time-entry-list"].input.safeParse({}).success).toBe(false);
   expect(operations["report-time-read"].input.safeParse({ from: "2027-1-1", to: "2027-01-31" }).success).toBe(false);
   expect(operations["staff-hourly-cost-set"].input.safeParse({ staffMemberId: "1", amount: 1 }).success).toBe(false);
+});
+
+test("the timer bar reads the caller's running entry, from the trusted context", async () => {
+  const { taskId } = await fixture.task();
+  const accountId = await memory.createAccount();
+  const caller = createOperationContext({ accountId });
+  const { staffMemberId } = (await call("staff-create", { name: "Rui", accountId })) as { staffMemberId: string };
+  expect(await call("time-entry-running-read", {}, caller)).toBeNull();
+  const { timeEntryId } = (await call("time-entry-start", { taskId, staffMemberId })) as { timeEntryId: string };
+  expect(await call("time-entry-running-read", { accountId: await memory.createAccount() }, caller)).toMatchObject({
+    id: timeEntryId,
+    taskId,
+    running: true,
+  });
+  expect(
+    await call("time-entry-running-read", {}, createOperationContext({ accountId: await memory.createAccount() })),
+  ).toBeNull();
+  await expect(call("time-entry-running-read", {})).rejects.toThrow("caller-missing");
+  await call("time-entry-stop", { staffMemberId });
+  expect(await call("time-entry-running-read", {}, caller)).toBeNull();
 });

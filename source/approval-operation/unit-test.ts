@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { createApprovalOperations } from "@sharadox/work-web-library/approval-operation";
+import { createOperationContext } from "@sharadox/work-web-library/operation-context";
 import { createTestApprovalJob } from "@sharadox/work-web-library/test-approval-data";
 import { createTestWorkDatabase } from "@sharadox/work-web-library/test-work-database";
 import { EXAMPLE_WORK_OPTIONS } from "@sharadox/work-web-library/work";
@@ -16,9 +17,9 @@ const onApplied = vi.fn(async () => {});
 const operations = createApprovalOperations({ ...EXAMPLE_WORK_OPTIONS, onApplied });
 
 /** Calls an operation as an API would: the JSON body parsed by its input, the answer checked by its output. */
-async function call(name: keyof typeof operations, body: unknown) {
+async function call(name: keyof typeof operations, body: unknown, context = createOperationContext()) {
   const operation = operations[name] as unknown as WorkOperation;
-  const answer = await operation.run(memory.database, operation.input.parse(body));
+  const answer = await operation.run(memory.database, operation.input.parse(body), context);
   return operation.output.parse(answer);
 }
 
@@ -49,12 +50,12 @@ test("declares every operation once, named after its key, with its way and words
 test("runs every operation as an agent would", async () => {
   const job = await createTestApprovalJob(memory.database);
   const accountId = await memory.createAccount();
-  const answer = {
+  const answer = createOperationContext({
     accountId,
     person: { name: "Ana", identifier: "ana", email: "ana@example.com" },
     ipAddress: "192.0.2.1",
     userAgent: "Test",
-  };
+  });
   const { approvalId } = (await call("approval-create", {
     jobId: job.jobId,
     title: "Fabric",
@@ -65,8 +66,16 @@ test("runs every operation as an agent would", async () => {
     await call("approval-update", { approvalId, description: "Linen", blockedTaskIds: [job.taskIds[0]] }),
   ).toBeNull();
   expect(await call("approval-send", { approvalId })).toBeNull();
-  expect(await call("approval-approve", { approvalId, ...answer })).toBeNull();
-  expect(await call("approval-read", { approvalId })).toMatchObject({ state: "approved", description: "Linen" });
+  // Who approves comes from the trusted context, never from the body.
+  await expect(call("approval-approve", { approvalId, accountId, ipAddress: "203.0.113.9" })).rejects.toMatchObject({
+    reason: "caller-missing",
+  });
+  expect(await call("approval-approve", { approvalId, accountId: crypto.randomUUID() }, answer)).toBeNull();
+  expect(await call("approval-read", { approvalId })).toMatchObject({
+    state: "approved",
+    description: "Linen",
+    approved: { accountId, ipAddress: "192.0.2.1", userAgent: "Test" },
+  });
   const { approvalId: rejected } = (await call("approval-create", {
     jobId: job.jobId,
     title: "Sample",
@@ -99,7 +108,7 @@ test("runs every operation as an agent would", async () => {
     }),
   ).toBeNull();
   expect(await call("change-order-send", { changeOrderId: created.changeOrderId })).toBeNull();
-  await call("approval-approve", { approvalId: created.approvalId, ...answer });
+  await call("approval-approve", { approvalId: created.approvalId }, answer);
   expect(onApplied).toHaveBeenCalledOnce();
   expect(await call("change-order-read", { changeOrderId: created.changeOrderId })).toMatchObject({
     title: "Third Cushion",

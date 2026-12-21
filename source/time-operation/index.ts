@@ -1,7 +1,10 @@
 import { z } from "zod";
+import { readAccountStaffMember } from "@sharadox/work-web-library/account-staff-member-read";
 import { listHourlyCosts } from "@sharadox/work-web-library/hourly-cost-list";
 import { setHourlyCost } from "@sharadox/work-web-library/hourly-cost-set";
 import { readJobLabor } from "@sharadox/work-web-library/job-labor-read";
+import { requireCallerAccount } from "@sharadox/work-web-library/operation-context";
+import { readRunningTimeEntry } from "@sharadox/work-web-library/running-time-entry-read";
 import { STAFF_MEMBER_NAME_MAXIMUM_LENGTH } from "@sharadox/work-web-library/staff-member";
 import { createStaffMember } from "@sharadox/work-web-library/staff-member-create";
 import { linkStaffMember } from "@sharadox/work-web-library/staff-member-link";
@@ -54,7 +57,8 @@ const costLine = z.object({
 /**
  * The time and staff operations, each declared once for an application's operation registry (its API routes, server
  * actions, OpenAPI and `llms.txt`): `time-entry-start`, `time-entry-stop`, `time-entry-create`, `time-entry-update`,
- * `time-entry-delete`, `time-entry-list` (the `time-entry` Action; a person's own entries need only
+ * `time-entry-delete`, `time-entry-list`, `time-entry-running-read` (the caller's own timer: their Account comes from
+ * the trusted context) (the `time-entry` Action; a person's own entries need only
  * `assigned-task:write`, which the application checks with `readAccountStaffMember`), `staff-list`, `staff-read`,
  * `staff-create`, `staff-update`, `staff-link`, `staff-unlink`, `staff-hourly-cost-set` (the `staff` Action, which
  * has only read and write), `report-time-read` and `job-labor-read` (the `report` Action). Each names the way it
@@ -137,6 +141,18 @@ export function createTimeOperations(options: WorkOptions) {
         .refine((filter) => Object.values(filter).some((value) => value !== undefined), "give at least one filter"),
       output: z.object({ items: z.array(timeEntry) }),
       run: async (database, input) => ({ items: await listTimeEntries(database, input, options) }),
+    }),
+    "time-entry-running-read": declareOperation({
+      name: "time-entry-running-read",
+      way: "read",
+      description:
+        "Reads the caller's running time entry for the timer bar (the staff member linked to the caller's Account), or null when they have none running or are no staff member.",
+      input: z.object({}),
+      output: timeEntry.nullable(),
+      run: async (database, _input, context) => {
+        const staffMember = await readAccountStaffMember(database, requireCallerAccount(context));
+        return staffMember ? readRunningTimeEntry(database, staffMember.id, options) : null;
+      },
     }),
     "staff-list": declareOperation({
       name: "staff-list",

@@ -1,3 +1,4 @@
+import { createOperationContext } from "@sharadox/work-web-library/operation-context";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createJobOperations } from "@sharadox/work-web-library/job-operation";
 import { createTestWorkDatabase } from "@sharadox/work-web-library/test-work-database";
@@ -21,7 +22,7 @@ afterAll(() => memory.close());
 /** Calls an operation as an API would: the JSON body parsed by its input, the answer checked by its output. */
 async function call(name: keyof typeof operations, body: unknown) {
   const operation = operations[name] as unknown as WorkOperation;
-  const answer = await operation.run(memory.database, operation.input.parse(body));
+  const answer = await operation.run(memory.database, operation.input.parse(body), createOperationContext());
   return operation.output.parse(answer) as Record<string, unknown> | null;
 }
 
