@@ -267,6 +267,136 @@ uncostedMinutes }`): the time on the job's tasks whose task type has `task_type_
   least one filter), `staff-list`, `staff-read` (with its hourly costs) (read), `staff-create`, `staff-update`,
   `staff-link`, `staff-unlink`, `staff-hourly-cost-set` (write), `report-time-read`, `job-labor-read` (read).
 
+### Configuration
+
+- **`work-configuration-write`** `writeWorkConfiguration(database, configuration: WorkConfiguration, { roleIds })` →
+  `{ kept: { table, identifier }[] }`: syncs the company's declared tax rates, task types (their Roles named through
+  `roleIds`, duration, visit, before-acceptance, labor and delivery-gate marks), item types (base price, unit, tax
+  rate, or `defaultTaxRate`, withdrawal case, task templates in order with their `after` dependencies) and job-level
+  tasks (`after: "items-done"` or other job tasks, optional), all or nothing, adding and updating by identifier (a
+  template by its key). What is left out is deleted unless other rows still need it (items of a type, tasks made
+  from a template, rows naming a tax rate or task type): those come back in `kept` (a template as `item-type/key`) for
+  the platform to mark retired. A changed base price (or tax rate) is copied to every item of the type without
+  `item_price_manual`, not canceled, on a job neither canceled nor with an open or accepted quotation. Refusals:
+  `identifier-invalid`, `identifier-duplicate`, `tax-rate-invalid`, `duration-invalid`, `price-invalid`,
+  `role-unknown`, `task-type-unknown`, `tax-rate-unknown`, `template-unknown`, `template-loop`. `UNIT_TABLES`,
+  `WITHDRAWAL_TABLES`, `TASK_TYPE_MARKS`. Types in `work-configuration-write/type`: `WorkConfiguration`,
+  `TaxRateConfiguration`, `TaskTypeConfiguration`, `ItemTypeConfiguration`, `TaskTemplateConfiguration`,
+  `JobTaskConfiguration`, `ItemUnit` (`unit`, `meter`, `square-meter`), `ItemWithdrawal`
+  (`excluded-personalized`, `service`, `standard`), `KeptRow`, `WorkConfigurationWritten`.
+- **`work-configuration-read`** `readWorkConfiguration(database, { currency, roleIds? })` → `WorkConfiguration`:
+  every row as it stands (kept ones too), lists in the order made, templates in their positions, each item type's
+  tax rate named, flags only when set, Roles named through `roleIds` (in alphabetical order; an unnamed id stays an
+  id), base prices in `currency`.
+- **`work-configuration-example`** `EXAMPLE_WORK_CONFIGURATION`: two tax rates, three task types (Roles `workshop`,
+  `installer`), a curtain with a base price and three ordered tasks, a service, two job tasks; for tests.
+- **`terms-version-create`** `createTermsVersion(database, { identifier, localeIdentifier, sha256, fileId })` → id: a
+  quotation terms PDF per language, never changed. Refusals: `terms-version-taken`, `terms-version-invalid`. Types
+  `TermsVersionInput`, `TermsVersion`.
+- **`terms-version-list`** `listTermsVersions(database, { localeIdentifier? })` → `TermsVersion[]`, oldest first.
+
+### Jobs
+
+Changes to a job lock its row for the transaction; changes refuse `job-missing`, `job-canceled` and `job-closed`
+unless said otherwise. Dates are `yyyy-mm-dd`.
+
+- **`job-create`** `createJob(database, { clientPartyId, title, addressId?, note?, priority?, startOn?, deadlineOn? },
+options: WorkOptions)` → `{ jobId, number }` (the next `job` number of `options.numbering.job`). Refusals:
+  `title-invalid`, `note-invalid`, `priority-invalid`, `date-invalid`. Type `JobCreateInput`.
+- **`job-read`** `readJob(database, jobId, options)` → `Job | null`: the summary (state from `readJobState` on today in
+  the company's time zone), address, cancel reason, notes, job discounts, counts (`items` not canceled, `tasks`,
+  `openTasks`, `quotations`).
+- **`job-list`** `listJobs(database, { state?, clientPartyId?, search?, cursor?, limit? }, options)` →
+  `Page<JobSummary>`, newest first (`readPage`); `search` matches every word in the number or title. Type
+  `JobListInput`.
+- **`job-select`** `selectJobs(database)`, `toJobSummary(row, today)`, `jobStateExpression(today)` (the job state
+  rules in SQL, for filters); types `JobSummary`, `Job`, `WorkNote`, `Discount` in `job-select/type`.
+- **`job-update`** `updateJob(database, { jobId, title?, addressId? })` (null removes the address). Refusal:
+  `title-invalid`.
+- **`job-note-add`** `addJobNote(database, { jobId, text })` → note id, whatever the job's state. Refusals:
+  `note-invalid`, `job-missing`. **`job-note-delete`** `deleteJobNote(database, { jobId, noteId })`. Refusal:
+  `note-missing`.
+- **`job-priority-set`** `setJobPriority(database, { jobId, priority })`; **`job-start-set`**
+  `setJobStart(database, { jobId, startOn })`; **`job-deadline-set`** `setJobDeadline(database, { jobId, deadlineOn })`;
+  **`job-finish-estimate-set`** `setJobFinishEstimate(database, { jobId, finishOn })`: null removes each. Refusals:
+  `priority-invalid`, `date-invalid`. All through **`job-value-set`** `setJobValue(database, jobId, { table, column,
+value })`.
+- **`job-cancel`** `cancelJob(database, { jobId, reason })`: writes `job_canceled` and, in the same transaction,
+  `task_canceled` for its open tasks, `approval_withdrawn` for its draft or sent approvals and `quotation_withdrawn`
+  for its draft or sent quotations. Refusals: `reason-invalid`, `job-delivered`.
+- **`job-delete`** `deleteJob(database, jobId)`: a job never quoted, with everything it holds. Refusals: `job-missing`,
+  `job-quoted`, `job-in-use` (another library's rows name it).
+- **`job-deliver`** `deliverJob(database, jobId)`: by hand. Refusals: `job-delivered`, `job-not-accepted`,
+  `job-tasks-open` (detail `taskIds`).
+- **`job-close`** `closeJob(database, jobId)`. Refusal: `job-not-delivered`.
+- **`job-lock`** `lockJob(database, jobId, { open? })` → `LockedJob` (`canceled`, `closed`, `delivered`, `accepted`,
+  `quoted`).
+
+### Items and discounts
+
+Changing an item refuses `item-missing`, `job-canceled`, `job-closed`, `item-canceled` and `item-accepted` (its job's
+quotation is accepted: a change order changes it; an item a change order adds, `item_pending_change`, may change
+until approved). Amounts are integer minor units; totals are computed elsewhere.
+
+- **`item-create`** `createItem(database, { jobId, itemType, description, quantity })` → `{ itemId, labelCode }`:
+  after the job's other items, its price copied from the type's base price and tax rate when it has one, a new label
+  code (8 Crockford base-32 characters, drawn again on a collision). Refusals: `item-type-unknown`,
+  `description-invalid`, `quantity-invalid` (above 0, at most 999,999,999, 3 decimals), `job-missing`,
+  `job-canceled`, `job-closed`. `createLabelCode()`, `LABEL_ALPHABET`.
+- **`item-read`** `readItem(database, itemId, currency)` → `Item | null`; **`item-list`** `listItems(database, jobId,
+currency)` → `Item[]` in order (canceled ones marked); **`item-label-read`** `readItemByLabel(database, code,
+currency)` → `Item | null`, and `normalizeLabelCode(code)` (upper case, no spaces or hyphens, O as 0, I and L as 1).
+  Type `Item` in `item-select/type`, read by **`item-select`** `readItems(database, where, currency)`.
+- **`item-update`** `updateItem(database, { itemId, description?, quantity? })`.
+- **`item-price-set`** `setItemPrice(database, { itemId, unitAmount })`: writes `item_price_manual`. Refusal:
+  `price-invalid`.
+- **`item-price-reset`** `resetItemPrice(database, itemId)`: deletes `item_price_manual` and copies the base price
+  again (no price when the type has none).
+- **`item-cancel`** `cancelItem(database, itemId)`.
+- **`item-base-price-copy`** `copyBasePrice(database, { itemId } | { itemTypeId })`.
+- **`item-lock`** `lockItem(database, itemId)` → `{ id, jobId, itemTypeId }`.
+- **`discount-create`** `createDiscount(database, { itemId | jobId, description, basisPoints | amount })` → id.
+  Refusals: `discount-invalid` (not exactly one target and one value; basis points 1–10,000, an amount above 0),
+  `description-invalid`, `item-missing`, `job-missing`, `job-accepted` (a job discount once accepted) and the item
+  refusals. Types `DiscountCreateInput`, `DiscountValue`.
+- **`discount-update`** `updateDiscount(database, { discountId, description?, basisPoints?, amount? })` (a value given
+  replaces the other kind); **`discount-delete`** `deleteDiscount(database, discountId)`. Refusal:
+  `discount-missing`, and those of its item or job.
+- **`discount-select`** `readDiscounts(database, "item" | "job", ids, currency)` → `Map<id, Discount[]>`.
+- **`discount-lock`**, **`discount-value-write`**: the checks and writes the discount functions share.
+
+### Shared checks
+
+- **`value-check`** `checkText(value, maximum, reason)`, `checkDate(value)` (`date-invalid`), `checkPriority(value)`
+  (`priority-invalid`), `checkAmount(value, reason, minimum?)`, `checkQuantity(value)` (`quantity-invalid`),
+  `IDENTIFIER_PATTERN`.
+- **`test-job-fixture`** `addTestQuotation(database, jobId, facts)`, `addTestTask(database, { jobId } | { itemId },
+taskTypeId, facts)`, `addTestApproval(database, jobId, { sent?, approved? })`: facts written directly, for tests.
+
+### Job operations
+
+- **`job-operation`** `createJobOperations(options: JobOperationOptions)` (`WorkOptions` and `roleIds`) → the
+  operations, each `{ name, way, description, input, output, run }`:
+
+| Operation          | Way    | Operation              | Way    |
+| ------------------ | ------ | ---------------------- | ------ |
+| `job-list`         | read   | `item-list`            | read   |
+| `job-read`         | read   | `item-read`            | read   |
+| `job-create`       | create | `item-create`          | create |
+| `job-update`       | write  | `item-update`          | write  |
+| `job-cancel`       | write  | `item-price-set`       | write  |
+| `job-delete`       | delete | `item-price-reset`     | write  |
+| `job-priority-set` | write  | `item-cancel`          | write  |
+| `job-start-set`    | write  | `item-label-read`      | read   |
+| `job-deadline-set` | write  | `discount-create`      | create |
+| `job-estimate-set` | write  | `discount-update`      | write  |
+| `job-note-add`     | write  | `discount-delete`      | delete |
+| `job-note-delete`  | write  | `configuration-read`   | read   |
+|                    |        | `configuration-update` | write  |
+
+`configuration-update` takes any of the sections (`taxRates`, `defaultTaxRate`, `taskTypes`, `itemTypes`,
+`jobTasks`), keeps the others as read, and answers `{ kept }`.
+
 ## License
 
 Licença de Código Aberto Sharadox (Sharadox Open Source License), versão 0.3.0. See [LICENSE.md](LICENSE.md): the
