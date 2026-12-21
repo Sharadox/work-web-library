@@ -44,3 +44,14 @@ What changed in each version of `@sharadox/work-web-library`, newest first.
   `withdrawApproval`, `readApproval`, `listApprovals`) and change orders (`createChangeOrder`, `updateChangeOrder`,
   `sendChangeOrder`, `readChangeOrder`, `applyChangeOrder`, applied when their approval is approved, with an
   `onApplied` hook in the same transaction), and their operations (`createApprovalOperations`).
+- Wired together: accepting a quotation makes the job's tasks (`createJobTasks`; `taskIds` in its answer); applying a
+  change order makes its added items' tasks, cancels its removed items' tasks as canceling a task does
+  (`writeTaskCancel`, holds deleted) and delivers the job when nothing is left, and keeps the job's exact totals before
+  and after it (migration `0004-change-order-total`), which `readChangeOrder` reads (`calculateJobTotals`, discounts and
+  tax included).
+- Operations run with a trusted context (`run(database, input, context)`, `createOperationContext`): `quotation-accept`,
+  `approval-approve`, `feed-read` and `task-first-put` read the caller from it, never from their input; the timer bar's
+  `time-entry-running-read`; every operation in one registry (`createWorkOperations`).
+- One module for the value checks (`value-check`, replacing `date-check`, `task-value-check` and
+  `normalizeTypedText`), one job lock (`lockJob`, replacing `lockChangeableJob`), the job's discounts read once
+  (`readDiscounts`) and base prices copied once (`copyBasePrice`), and shared test fixtures (`test-job-fixture`).
