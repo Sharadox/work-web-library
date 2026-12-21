@@ -131,8 +131,10 @@ deleteAccount }`: PGlite in memory with the tables in `platform` and stand-ins f
 
 ### Values
 
-- **`work`** `EXAMPLE_WORK_OPTIONS`, `currentTime(options)`, the text limits (`TITLE_MAXIMUM_LENGTH`…); types
+- **`work`** `EXAMPLE_WORK_OPTIONS`, `currentTime(options)`, `currentDay(options)` (today in the company's time zone), the text limits (`TITLE_MAXIMUM_LENGTH`…); types
   `WorkOptions`, `NumberFormat` in `work/type`.
+- **`work-operation`** `declareOperation(operation)`; type `WorkOperation` (`{ name, way, description, input, output, run(database, input) }`, zod schemas), `WorkOperationWay`.
+- **`money-read`** `readMoney(value, currency)`: an amount column as `Money`.
 - **`work-refusal`** `WorkRefusal(reason, detail?)`, `isWorkRefusal`.
 - **`number-next`** `nextNumber(database, kind, format, { timeZone, now })` → the next display number of a kind
   (`job`, `quotation`), counted per year when the format is yearly; `writeNumber(format, year, value)`.
