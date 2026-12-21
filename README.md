@@ -198,6 +198,17 @@ duration(dependent)` workdays. A cycle is cut where it closes.
   - `firstPriority(entries, jobPriority)` → the `task_priority` that puts a task first ("Put First").
   - Types `FeedTask`, `FeedEntry`, `Feed`, `FeedFilter`, `FeedOrderOptions`, `FeedSelectOptions`.
 
+- **`feed-task-read`** `readFeedTasks(database, options: FeedOptions)` → `EstimateTask[]`: every open task
+  (`task_open`) of jobs not canceled and items neither canceled nor pending a change, with its job's number, client,
+  priority and times (accepted; the open quotation's sending; created), the Roles of its task type, assignees, state,
+  priorities, D (`propagateDeadlines` with `task_type_duration`), available date, blockers, before-acceptance, the open
+  tasks it waits for, its duration, its materials' expected day (from the material blockers) and outside date. Type
+  `FeedOptions` (`TaskOptions` plus `workdays`, `hours`, `deadlineWindowDays`, `showUpcomingDays`).
+- **`feed-read`** `readFeed(database, { accountId, roleIds, filter? }, options)` → `selectFeed`'s `Feed`. Type
+  `FeedReadInput`. Benchmark: 2,004 open tasks and 50 accounts on PGlite, about 115 ms.
+- **`work-estimate`** `estimateWork(database, { workers }, options)` → `estimateJobs`'s `Estimate` over the open
+  tasks of accepted jobs (`job_finish_estimate_manual` is the platform's to show over it).
+
 ### Estimate
 
 - **`job-estimate`** `estimateJobs(tasks: EstimateTask[], { today, workers, workdays, hours, deadlineWindowDays })` →
@@ -332,6 +343,72 @@ validUntil, state }` (refusal `quotation-missing`), `selectQuotationFacts()`; **
 - Tests: **`test-quotation-job`** `createTestQuotationJob(database, { items, discounts?, clientPartyId?, canceled? })`,
   **`test-quotation`** `createTestQuotation(database, options, { validityDays?, terms?, file?, sent?, jobId? })`,
   **`test-terms-version`** `createTestTermsVersion(database)`.
+
+### Tasks
+
+Functions taking `TaskOptions` (`task-state-read/type`: `WorkOptions` plus `readOutsideBlockers?(database, taskIds)` →
+`Map<taskId, Blocker[]>`, the platform's material, payment and appointment blockers, merged after the work's own, and
+`readOutsideDates?(database, taskIds)` → `Map<taskId, date>`, an appointment's day) read states with today in the
+company's time zone. Transitions lock the task, check `checkTaskTransition` and refuse with its identifier.
+
+- **`item-task-create`** `createItemTasks(database, itemId)` → task ids: the item type's `task_template`s with their
+  positions, `task_template_origin` and dependencies, in one transaction; `[]` when the item has tasks already.
+  Refusal: `item-missing`.
+- **`job-task-create`** `createJobTasks(database, jobId, { optionalKeys? })` → the new task ids: every active item's
+  tasks, then the `job_task_template`s (optional ones only when their key is in `optionalKeys`) with
+  `task_job_template_origin`, `task_after_items` and their dependencies; a template already used for the job makes
+  nothing again, so a change order or a later optional task calls it again. Refusal: `job-missing`. Type
+  `JobTaskCreateOptions`.
+- **`task-blocker-read`** `readTaskBlockers(database, taskIds)` → `Map<taskId, Blocker[]>`: `dependency` (a required
+  task neither finished nor canceled; a task after the items waits for every open task of the active items) and
+  `approval` (an `approval_blocks_task` neither approved nor withdrawn).
+- **`task-state-read`** `readTaskStates(database, taskIds, options)` → `Map<taskId, { state, blockers, availableOn }>`
+  (available: the latest of `job_start`, `task_start` and the outside date); `readAllTaskBlockers(database, taskIds,
+readOutsideBlockers?)`, `readOutsideTaskDates(database, taskIds, readOutsideDates?)`. Types `TaskOptions`,
+  `TaskStatus`, `OutsideBlockersRead`, `OutsideDatesRead`.
+- **`task-create`** `createTask(database, { itemId?, jobId?,
+taskTypeId, position?, note? })` → task id (after the last of its item's or job's tasks when no position).
+  Refusals: `task-target-invalid`, `item-missing`, `job-missing`, `item-canceled`, `job-canceled`,
+  `task-type-missing`, `position-invalid`, `note-invalid`.
+- **`task-read`** `readTask(database, taskId, options)` → `TaskDetail | null`: the summary, `templateId`,
+  `jobTemplateId`, `notes`, `started`, `finished`, `canceled` (`{ at, by }`), `hold` (`{ at, by, reason }`),
+  `reopened`.
+- **`task-list`** `listTasks(database, { jobId } | { itemId }, options)` → `TaskSummary[]` (the items' tasks in the
+  items' order, then the job's; whole, not paged). Refusals: `task-target-invalid`, `job-missing`, `item-missing`.
+- **`task-summary-read`** `readTaskSummaries(database, taskIds, options)` → `TaskSummary[]` in the order given.
+- **`task-note-add`** `addTaskNote(database, { taskId, text })` → note id. Refusals: `note-invalid`, `task-missing`.
+- **`task-start`** `startTask(database, { taskId }, options)`; **`task-finish`** `finishTask(…)` → `{ jobDelivered }`
+  (from ready it writes `task_started` too); **`task-hold`** `holdTask(database, { taskId, reason }, options)`;
+  **`task-resume`** `resumeTask(…)`; **`task-reopen`** `reopenTask(database, { taskId, reason }, options)` (deletes
+  `task_finished` and writes `task_reopened` in one transaction; a delivered job stays delivered); **`task-cancel`**
+  `cancelTask(…)` → `{ jobDelivered }` (deletes a hold). Refusals: `task-missing`, `reason-invalid`, and
+  `checkTaskTransition`'s (`task-blocked`, `task-scheduled`, `task-started`, `task-on-hold`, `task-finished`,
+  `task-canceled`, `task-not-on-hold`, `task-not-finished`).
+- **`job-complete-deliver`** `deliverCompleteJob(database, jobId)` → whether it wrote `job_delivered`: an accepted job,
+  neither canceled nor delivered, whose job-level tasks (canceled aside) are all finished, or, with none, whose active
+  items (at least one) are all done. Finishing and canceling call it in their transaction.
+- **`task-assign`** `assignTask(database, { taskId, accountId })` (once; refusals `task-missing`, `task-closed`,
+  `account-missing`); **`task-unassign`** `unassignTask(database, { taskId, accountId })` (`task-missing`).
+- **`task-priority-set`** `setTaskPriority(database, { taskId, value: number | null })` (`priority-invalid`,
+  `task-missing`); **`task-first-put`** `putTaskFirst(database, { taskId, accountId, roleIds }, options)` → the
+  `task_priority` set: one above the highest P of the other tasks in the person's feed (`firstPriority`).
+- **`task-start-set`** `setTaskStart(database, { taskId, startsOn: date | null })`; **`task-deadline-set`**
+  `setTaskDeadline(database, { taskId, dueOn: date | null })` (`date-invalid`, `task-missing`).
+- **`task-dependency-add`** `addTaskDependency(database, { taskId, requiredTaskId })` (once; refusals
+  `task-missing`, `dependency-loop`, `dependency-other-job`); **`task-dependency-remove`**
+  `removeTaskDependency(database, { taskId, requiredTaskId })` (`task-missing`).
+- **`task-require`** `requireTask(database, taskId, { lock? })` → `{ jobId }` (`task-missing`); **`task-value-check`**
+  `checkTaskText`, `checkTaskDate` (`date-invalid`), `checkTaskPriority` (`priority-invalid`); **`task-transition-run`**
+  `runTaskTransition(database, taskId, transition, options, write)`.
+- **`task`** (types) `TaskSummary` (`id`, `jobId`, `itemId`, `taskTypeId`, `position`, `afterItems`, `state`,
+  `blockers`, `availableOn`, `startOn`, `deadline`, `priority`, `assigneeIds`, `requiredTaskIds`, `createdAt`),
+  `TaskDetail`, `TaskFact`, `TaskNote`, `TaskTarget`.
+- **`task-operation`** `createTaskOperations({ ...feedOptions, readWorkers })` → `task-list`, `task-read`
+  (`task-missing`), `task-create` (create), `task-update` (a note), `task-start`, `task-finish`, `task-hold`,
+  `task-resume`, `task-reopen`, `task-cancel`, `task-assign`, `task-unassign`, `task-priority-set`, `task-first-put`,
+  `task-start-set`, `task-deadline-set`, `task-dependency-add`, `task-dependency-remove` (write), `feed-read` and
+  `feed-estimate-read` (read). `feed-read` and `task-first-put` act for the caller: the application fills
+  `accountId` and `roleIds` from the session. Type `TaskOperationOptions` (`readWorkers(database)` → `Worker[]`).
 
 ## License
 
