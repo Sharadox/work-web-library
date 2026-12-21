@@ -62,6 +62,9 @@ export const WORK_TABLES = [
   "quotation_tax",
   "quotation_line",
   "quotation_line_discount",
+  "quotation_line_unit_piece",
+  "quotation_line_unit_meter",
+  "quotation_line_unit_square_meter",
   "quotation_discount",
   "quotation_file",
   "quotation_terms",
@@ -899,6 +902,39 @@ function timeStopMigration(schema: string): string {
 `;
 }
 
+/** The units of quantity: an item type's table and a frozen quotation line's table of each. */
+const UNITS = ["piece", "meter", "square_meter"] as const;
+
+/**
+ * 0003: a quotation line keeps the unit of quantity its item type had when it was frozen (exactly one of
+ * `quotation_line_unit_piece`, `_meter`, `_square_meter`, checked at commit), so a sent quotation never changes when an
+ * item type's unit does. A trigger writes it as the line is made; the lines frozen before get their item type's unit
+ * now.
+ */
+function quotationLineUnitMigration(schema: string): string {
+  const copy = (unit: (typeof UNITS)[number], lines: string) => `
+        insert into quotation_line_unit_${unit} (quotation_line_id)
+          select line.id from ${lines} line join item on item.id = line.item_id
+          join item_type_unit_${unit} unit on unit.item_type_id = item.item_type_id;`;
+  return `
+      ${UNITS.map((unit) => mark(`quotation_line_unit_${unit}`, "quotation_line")).join("")}
+      ${UNITS.map((unit) => copy(unit, "quotation_line")).join("")}
+      ${createTypeCheck(
+        "quotation_line",
+        UNITS.map((unit) => `quotation_line_unit_${unit}`),
+        "exactly-one",
+        { name: "quotation_line_unit" },
+      )}
+      create function quotation_line_unit_freeze() returns trigger
+      language plpgsql set search_path = ${schema} as $$
+      begin${UNITS.map((unit) => copy(unit, "new_line")).join("")}
+        return null;
+      end $$;
+      create trigger quotation_line_unit_freeze after insert on quotation_line
+        referencing new table as new_line for each statement execute function quotation_line_unit_freeze();
+`;
+}
+
 /**
  * work-web-library's migrations, forward only, for `migrate` (or `migrateWork`, which runs them in the right schema):
  * the work's tables in `schema` (`platform` unless told), acceptances, approvals, assignees and staff links
@@ -932,5 +968,6 @@ export function createWorkMigrations({
   return [
     { name: "0001-work", sql },
     { name: "0002-time-stop", sql: timeStopMigration(schema) },
+    { name: "0003-quotation-line-unit", sql: quotationLineUnitMigration(schema) },
   ];
 }

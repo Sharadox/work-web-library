@@ -31,7 +31,9 @@ What changed in each version of `@sharadox/work-web-library`, newest first.
   and quotations: frozen drafts (`freezeQuotation`), their PDF (`attachQuotationFile`), sending (withdrawing the open
   one), views, acceptance with its proof and an `onAccepted` hook in the same transaction, declining, withdrawing,
   the hourly expiry and extending (`readQuotation`, `listQuotations`), and their operations
-  (`createQuotationOperations`).
+  (`createQuotationOperations`). Each quotation line keeps the unit its item type had when it was frozen
+  (`quotation_line_unit_piece`, `_meter`, `_square_meter`, migration `0003-quotation-line-unit`), so a sent quotation
+  never changes when an item type's unit does.
 - Tasks from the database: made from templates (`createItemTasks`, `createJobTasks`), their work-side blockers
   (`readTaskBlockers`) merged with other libraries' (`readOutsideBlockers`, `readOutsideDates`), states, reading and
   listing, notes, the transitions (finishing or canceling the last one delivers the job), assignees, priorities ("Put

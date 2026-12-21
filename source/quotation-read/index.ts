@@ -67,7 +67,6 @@ export async function readQuotation(
   if (!row) return null;
   const lines = await database
     .selectFrom("quotation_line")
-    .innerJoin("item", "item.id", "quotation_line.item_id")
     .select([
       "quotation_line.id",
       "quotation_line.position",
@@ -82,8 +81,8 @@ export async function readQuotation(
       "quotation_line.tax_rate_basis_points",
       "quotation_line.tax_amount",
       sql<QuotationUnit>`case
-        when exists (select 1 from item_type_unit_meter where item_type_unit_meter.item_type_id = item.item_type_id) then 'meter'
-        when exists (select 1 from item_type_unit_square_meter where item_type_unit_square_meter.item_type_id = item.item_type_id) then 'square-meter'
+        when exists (select 1 from quotation_line_unit_meter where quotation_line_unit_meter.quotation_line_id = quotation_line.id) then 'meter'
+        when exists (select 1 from quotation_line_unit_square_meter where quotation_line_unit_square_meter.quotation_line_id = quotation_line.id) then 'square-meter'
         else 'piece' end`.as("unit"),
     ])
     .where("quotation_line.quotation_id", "=", quotationId)

@@ -104,6 +104,18 @@ test("reads a quotation's lines, discounts, taxes, totals, file, terms, facts, v
     ["Tecido", "2.5", "meter"],
     ["Painel", "2", "square-meter"],
   ]);
+  // A sent quotation keeps the unit its lines were frozen with, whatever its item type becomes later.
+  const { item_type_id: itemTypeId } = await memory.database
+    .selectFrom("item")
+    .select("item_type_id")
+    .where("id", "=", job.itemIds[1]!)
+    .executeTakeFirstOrThrow();
+  await memory.database.transaction().execute(async (transaction) => {
+    await transaction.deleteFrom("item_type_unit_meter").where("item_type_id", "=", itemTypeId).execute();
+    await transaction.insertInto("item_type_unit_piece").values({ item_type_id: itemTypeId }).execute();
+  });
+  const again = await readQuotation(memory.database, quotationId, options);
+  expect(again!.lines.map((line) => line.unit)).toEqual(["piece", "meter", "square-meter"]);
   expect(quotation!.lines[0]).toMatchObject({
     position: 0,
     itemId: job.itemIds[0],
