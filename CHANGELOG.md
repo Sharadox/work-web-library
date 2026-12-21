@@ -30,3 +30,7 @@ What changed in each version of `@sharadox/work-web-library`, newest first.
   First"), start and due days, dependencies (loops and other jobs refused), and their operations
   (`createTaskOperations`).
 - Each person's feed and the estimate read from the database (`readFeedTasks`, `readFeed`, `estimateWork`).
+- Approvals (`createApproval`, `updateApproval`, `sendApproval`, `approveApproval` with its proof, `rejectApproval`,
+  `withdrawApproval`, `readApproval`, `listApprovals`) and change orders (`createChangeOrder`, `updateChangeOrder`,
+  `sendChangeOrder`, `readChangeOrder`, `applyChangeOrder`, applied when their approval is approved, with an
+  `onApplied` hook in the same transaction), and their operations (`createApprovalOperations`).

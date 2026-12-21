@@ -409,6 +409,79 @@ taskTypeId, position?, note? })` → task id (after the last of its item's or jo
   `task-start-set`, `task-deadline-set`, `task-dependency-add`, `task-dependency-remove` (write), `feed-read` and
   `feed-estimate-read` (read). `feed-read` and `task-first-put` act for the caller: the application fills
   `accountId` and `roleIds` from the session. Type `TaskOperationOptions` (`readWorkers(database)` → `Worker[]`).
+### Approvals and change orders
+
+The client approves materials, samples, designs and the changes after acceptance (change orders). Each function runs
+in one transaction (joining the caller's), locks the approval it answers, checks the transition with
+`checkApprovalTransition`, and turns the triggers' same-job refusals (`23514`) into `WorkRefusal`s.
+
+- **`approval`** `APPROVAL_KINDS` (`material`, `sample`, `design`, `change-order`), `APPROVAL_KIND_TABLES`,
+  `APPROVAL_COMMENT_MAXIMUM_LENGTH`, `normalizeTypedText(text, maximum, reason)`. Types in `approval/type`:
+  `ApprovalKind`, `ApprovalCreate`, `ApprovalUpdate`, `ApprovalApprove`, `ApprovalPerson`, `ApprovalReject`,
+  `Approval`, `ApprovalProof`, `ApprovalSummary`, `ApprovalListInput`.
+- **`approval-create`** `createApproval(database, { jobId, title, description?, kind, itemIds?, blockedTaskIds? })` →
+  the approval's id, a draft. Refusals: `job-missing`, `approval-title-invalid` (1 to 200 characters),
+  `approval-description-invalid` (up to 10,000), `item-not-in-job`, `task-not-in-job`.
+- **`approval-update`** `updateApproval(database, { approvalId, title?, description?, itemIds?, blockedTaskIds? })`:
+  only a draft; each value given replaces the old one (null removes the description). Refusals: `approval-missing`,
+  `approval-not-draft`, and those of `createApproval`.
+- **`approval-send`** `sendApproval(database, approvalId)` (`approval_sent`). Refusals: `approval-missing`,
+  `approval-not-draft`.
+- **`approval-approve`** `approveApproval(database, { approvalId, accountId, person: { name, identifier, email },
+ipAddress, userAgent }, options?)`: the proof (`approval_approved`, `approval_approved_by`,
+  `approval_approved_account`; the user agent cut to 1000 characters); a change order's approval applies the change
+  order in the same transaction (`applyChangeOrder` with `options.onApplied`). Refusals: `approval-missing`,
+  `approval-not-sent`, `approval-person-invalid`, `approval-proof-invalid`, and for a change order `job-canceled`.
+- **`approval-reject`** `rejectApproval(database, { approvalId, comment })` (`approval_rejected`). Refusals:
+  `approval-missing`, `approval-not-sent`, `approval-comment-invalid` (1 to 2000 characters).
+- **`approval-withdraw`** `withdrawApproval(database, approvalId)` from draft or sent (`approval_withdrawn`). Refusals:
+  `approval-missing`, `approval-not-open`. Rejecting or withdrawing a change order's approval deletes the items it
+  would have added.
+- **`approval-read`** `readApproval(database, approvalId)` → `Approval | null`: kind, state, description, items, blocked
+  tasks, change order, `createdAt`, `sentAt`, `approvedAt`, `rejectedAt`, `withdrawnAt`, the proof (`approved`, its
+  `accountId` null once the Account is deleted) and the comment (`rejected`).
+- **`approval-list`** `listApprovals(database, { jobId, state? })` → `ApprovalSummary[]`, oldest first (not paged: a
+  job has a handful).
+- **`approval-select`** `selectApprovals(database)`, `toApprovalSummary(row)`; **`approval-lock`**
+  `lockApproval(transaction, approvalId)` → the summary, its row locked (`approval-missing`); **`approval-link-write`**
+  `writeApprovalLinks(transaction, approvalId, { itemIds?, blockedTaskIds? })`.
+- **`change-order-create`** `createChangeOrder(database, { jobId, title?, addItems?: { itemTypeId, description,
+quantity, unitAmount? }[], removeItemIds?, priceChanges?: { itemId, unitAmount }[] })` → `{ changeOrderId, number,
+approvalId }`: the job's next number, a draft approval of kind `change-order` (titled `title`, else the job's
+  title), the added items waiting for it (`item_pending_change`, priced at the item type's base price, or the given
+  amount with `item_price_manual`, at the type's tax rate), the removals and the price changes (`unit_amount_before`
+  from the current price, 0 when none). Refusals: `job-missing`, `job-not-accepted`, `job-canceled`,
+  `approval-title-invalid`, `change-order-empty`, `change-order-conflict` (an item removed and repriced, or repriced
+  twice), `item-description-invalid`, `item-quantity-invalid` (above 0, at most three decimals),
+  `item-amount-invalid`, `item-type-missing`, `item-price-missing` (no base price and no amount), `item-not-in-job`,
+  `item-not-active` (canceled, or itself pending).
+- **`change-order-update`** `updateChangeOrder(database, { changeOrderId, title?, addItems?, removeItemIds?,
+priceChanges? })`: while its approval is a draft; each list given replaces the old one. Refusals:
+  `change-order-missing`, `approval-not-draft`, and those of `createChangeOrder`.
+- **`change-order-send`** `sendChangeOrder(database, changeOrderId)`: sends its approval. Refusals:
+  `change-order-missing`, `approval-not-draft`.
+- **`change-order-read`** `readChangeOrder(database, changeOrderId, { currency })` → `ChangeOrder | null`: number,
+  approval, title, state, `applied`, `addedItems`, `removedItems`, `repricedItems` (each line's quantity × unit
+  amount as `Money`), and `totalBefore`, `totalAfter`, `difference`: the sum of the job's lines before discounts and
+  tax (the exact totals come from the job's totals calculation).
+- **`change-order-apply`** `applyChangeOrder(transaction, changeOrderId, options?)` → `{ changeOrderId, jobId,
+addedItemIds, removedItemIds }`: deletes `item_pending_change`, writes `item_canceled` for removals and
+  `task_canceled` for their open tasks, the new unit amounts (with `item_price_manual`) and `change_order_applied`,
+  then calls `options.onApplied?.(transaction, applied)` in the same transaction (tasks for the added items, payment
+  requests, commissions). Refusals: `change-order-missing`, `change-order-applied`.
+- **`change-order-write`** `checkChangeOrderChanges(changes)`, `writeChangeOrderChanges(transaction, { changeOrderId,
+jobId }, checked)`; **`change-order-find`** `findChangeOrder(database, changeOrderId)`; **`change-order-job-lock`**
+  `lockChangeableJob(transaction, jobId)`; **`change-order-pending-delete`** `deletePendingItems(transaction,
+changeOrderId)`. Types in `change-order/type`: `ChangeOrderCreate`, `ChangeOrderUpdate`, `ChangeOrderChanges`,
+  `ChangeOrderItemAdd`, `ChangeOrderPriceChange`, `ChangeOrderCreated`, `ChangeOrder` and its lines,
+  `ChangeOrderApplied`, `ChangeOrderApplyOptions`.
+- **`approval-operation`** `createApprovalOperations({ currency, onApplied? })` → `approval-list`, `approval-read`
+  (read), `approval-create` (create; material, sample or design), `approval-update`, `approval-send`,
+  `approval-withdraw`, `approval-approve`, `approval-reject` (write; the last two for a client's `own-work`, the
+  application filling `accountId`, `person`, `ipAddress` and `userAgent` from the session), `change-order-create`
+  (create), `change-order-read` (read), `change-order-update`, `change-order-send` (write).
+- **`test-approval-data`** `createTestApprovalJob(database, { accepted?, canceled? })` → a job with two priced items,
+  their tasks, a job task, item types with and without a base price, and an accepted quotation, for tests.
 
 ## License
 
