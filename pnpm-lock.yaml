@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@sharadox/time-web-library':
+        specifier: 0.5.0-development.65
+        version: 0.5.0-development.65(react@19.3.1)
       '@sharadox/web-library':
         specifier: ^0.11.1
         version: 0.11.1
@@ -468,6 +471,12 @@ packages:
   '@sharadox/prettier-configuration-web-library@0.1.2':
     resolution: {integrity: sha512-SFqfnfMqr2KoK5w/KAwYOS4NQGkOYPLzLhY/O/pVNLpzGPC24C/djE/v/0Agh91HGaLQO591DV1QHvwJw07N3w==}
     engines: {node: '>=26'}
+
+  '@sharadox/time-web-library@0.5.0-development.65':
+    resolution: {integrity: sha512-nDDNMWJQ5xLsQ8m7OxKggJzMwDjY4GX53J9hiQm6ENhbGxUwF+orrDiWJEYxtphQdTZi9zkQyb0I7mhoyJHBGw==}
+    engines: {node: '>=26'}
+    peerDependencies:
+      react: '>=19'
 
   '@sharadox/turborepo-configuration-web-library@0.1.4':
     resolution: {integrity: sha512-HvLEItkOWwcKSkm4r9k23RLGJ4O9YedyNZxKdoyHQN8s5VeT3kzST8NgzvJSiAAxUS5DnmaqKDfWzykArdB8HA==}
@@ -1882,6 +1891,11 @@ snapshots:
       typescript: 6.0.3
 
   '@sharadox/prettier-configuration-web-library@0.1.2': {}
+
+  '@sharadox/time-web-library@0.5.0-development.65(react@19.3.1)':
+    dependencies:
+      '@sharadox/web-library': 0.11.1
+      react: 19.3.1
 
   '@sharadox/turborepo-configuration-web-library@0.1.4(turbo@2.11.13)':
     dependencies:

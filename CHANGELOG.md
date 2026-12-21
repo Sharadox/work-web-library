@@ -4,4 +4,12 @@ What changed in each version of `@sharadox/work-web-library`, newest first.
 
 ## 0.1.0
 
-Started from the Sharadox library template: the scaffold, its license and the branch flow.
+- Started from the Sharadox library template: the scaffold, its license and the branch flow.
+- States computed from facts, with their transitions checked and refused by identifier: tasks (`readTaskState`,
+  `checkTaskTransition`), quotations (`readQuotationState`, `checkQuotationTransition`), jobs (`readJobState`), items
+  (`readItemState`) and approvals (`readApprovalState`, `checkApprovalTransition`).
+- Workday arithmetic (`addWorkdays`, `subtractWorkdays`, `isWorkday`, `nextWorkday`, `durationWorkdays`).
+- Deadline propagation backward through task dependencies (`propagateDeadlines`).
+- Each person's feed (`selectFeed`: Now, Next, On Hold, Assigned to Others) in the plan's order (`compareFeedTasks`,
+  `orderTasks`), and "Put First" (`firstPriority`).
+- The estimated finish of every job, a deterministic list schedule over the workers' capacity (`estimateJobs`).
