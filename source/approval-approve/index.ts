@@ -17,12 +17,12 @@ import type { WorkDatabase } from "@sharadox/work-web-library/work-database/type
  * change order `job-canceled` and the refusals of `applyChangeOrder`.
  *
  * @example
- * await approveApproval(database, { approvalId, accountId, person: { name, identifier, email }, ipAddress, userAgent }, { onApplied });
+ * await approveApproval(database, { approvalId, accountId, person: { name, identifier, email }, ipAddress, userAgent }, { ...workOptions, onApplied });
  */
 export async function approveApproval(
   database: Kysely<WorkDatabase>,
   { approvalId, accountId, person, ipAddress, userAgent }: ApprovalApprove,
-  options: ChangeOrderApplyOptions = {},
+  options: ChangeOrderApplyOptions,
 ): Promise<void> {
   const copy = {
     name: checkText(person.name, 200, "approval-person-invalid"),

@@ -25,6 +25,21 @@ test("accepts a sent quotation with its proof, calling onAccepted in the same tr
     sent: true,
   });
   const accountId = await memory.createAccount();
+  // The job's item has a type with one task template: accepting makes its task.
+  const { item_type_id: itemTypeId, id: itemId } = await memory.database
+    .selectFrom("item")
+    .select(["item_type_id", "id"])
+    .where("job_id", "=", jobId)
+    .executeTakeFirstOrThrow();
+  const { id: taskTypeId } = await memory.database
+    .insertInto("task_type")
+    .values({ identifier: `sewing-${randomUUID()}` })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await memory.database
+    .insertInto("task_template")
+    .values({ item_type_id: itemTypeId, key: "sewing", task_type_id: taskTypeId, position: 0 })
+    .execute();
   const calls: unknown[] = [];
   const answer = await acceptQuotation(
     memory.database,
@@ -42,8 +57,10 @@ test("accepts a sent quotation with its proof, calling onAccepted in the same tr
       },
     },
   );
-  expect(answer).toEqual({ quotationId, jobId });
-  expect(calls).toEqual([{ quotationId, jobId }]);
+  const tasks = await memory.database.selectFrom("task_item").select("task_id").where("item_id", "=", itemId).execute();
+  expect(tasks).toHaveLength(1);
+  expect(answer).toEqual({ quotationId, jobId, taskIds: [tasks[0]!.task_id] });
+  expect(calls).toEqual([answer]);
   expect(await stateOf(quotationId)).toBe("accepted");
   const accepted = await memory.database
     .selectFrom("quotation_accepted")

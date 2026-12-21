@@ -1,3 +1,4 @@
+import type { WorkOptions } from "@sharadox/work-web-library/work/type";
 import type { Kysely } from "kysely";
 import type { Money } from "@sharadox/money-web-library/money/type";
 import type { ApprovalState } from "@sharadox/work-web-library/approval-state/type";
@@ -56,13 +57,21 @@ export interface ChangeOrderApplied {
   jobId: string;
   addedItemIds: string[];
   removedItemIds: string[];
+  /** The tasks made for the added items, from their types' templates. */
+  createdTaskIds: string[];
+  /** Whether canceling the removed items' tasks left the job complete, so it was delivered. */
+  jobDelivered: boolean;
 }
 
-/** What applying a change order does besides its own tables. */
-export interface ChangeOrderApplyOptions {
+/**
+ * What applying a change order needs: how the job's totals are calculated (kept before and after it), and what it
+ * does besides the work's own tables.
+ */
+export interface ChangeOrderApplyOptions extends Pick<WorkOptions, "currency" | "pricesIncludeTax" | "taxRounding"> {
   /**
-   * Called in the same transaction once the change order is applied: the platform creates the added items' tasks,
-   * adjusts the payment requests and recomputes the commission there. A throw undoes the whole approval.
+   * Called in the same transaction once the change order is applied (its added items' tasks made, its removed items'
+   * tasks canceled): the platform adjusts the payment requests and recomputes the commission there. A throw undoes
+   * the whole approval.
    */
   onApplied?: (transaction: Kysely<WorkDatabase>, applied: ChangeOrderApplied) => Promise<void>;
 }
@@ -115,12 +124,12 @@ export interface ChangeOrder {
   removedItems: ChangeOrderRemovedItem[];
   repricedItems: ChangeOrderRepricedItem[];
   /**
-   * The sum of the job's lines (quantity × unit amount, before discounts and tax) without the change order: today's
-   * active items when it isn't applied, else `totalAfter − difference`.
+   * The job's total (`calculateJobTotals`: discounts and tax included) without the change order: today's when it isn't
+   * applied, else the one kept when it was applied. Null while an active item has no price.
    */
-  totalBefore: Money;
-  /** The same sum with it. */
-  totalAfter: Money;
-  /** What the change order adds to the lines' sum (negative when it lowers it). */
-  difference: Money;
+  totalBefore: Money | null;
+  /** The job's total with it, the same way. */
+  totalAfter: Money | null;
+  /** `totalAfter − totalBefore` (negative when it lowers the total); null when either is. */
+  difference: Money | null;
 }

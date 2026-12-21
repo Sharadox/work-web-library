@@ -1,6 +1,7 @@
 import type { Kysely } from "kysely";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { checkQuotationFacts } from "@sharadox/work-web-library/quotation-fact-check";
+import { createJobTasks } from "@sharadox/work-web-library/job-task-create";
 import { findQuotation } from "@sharadox/work-web-library/quotation-find";
 import { checkQuotationJob } from "@sharadox/work-web-library/quotation-job-check";
 import { checkQuotationTransition } from "@sharadox/work-web-library/quotation-state";
@@ -17,7 +18,8 @@ import type { WorkDatabase } from "@sharadox/work-web-library/work-database/type
 /**
  * Accepts a sent quotation for its client and stores the proof: `quotation_accepted` (the typed name, address, browser,
  * and the SHA-256 of the terms and of the PDF the client saw), `quotation_accepted_by` (the Account as it was),
- * `quotation_accepted_account` (the live link) and, when asked, `quotation_accepted_early_start`; then calls
+ * `quotation_accepted_account` (the live link) and, when asked, `quotation_accepted_early_start`; makes the job's
+ * tasks (`createJobTasks`: every active item's and the job's own, optional ones aside); then calls
  * `options.onAccepted` in the same transaction. Allowed while sent and until the end of `valid_until` in the
  * company's time zone. Refuses `quotation-missing`, `quotation-expired`, `quotation-not-sent`, `job-canceled`,
  * `quotation-incomplete` (no PDF or no terms), `acceptance-invalid` (a blank or too long text) and `account-missing`.
@@ -25,7 +27,7 @@ import type { WorkDatabase } from "@sharadox/work-web-library/work-database/type
  * @example
  * await acceptQuotation(database, { quotationId, accountId, person, typedName, ipAddress, userAgent, earlyStart: false }, {
  *   ...options,
- *   onAccepted: (transaction, { jobId }) => createJobTasks(transaction, jobId),
+ *   onAccepted: (transaction, { jobId }) => createPaymentRequests(transaction, jobId),
  * });
  */
 export async function acceptQuotation(
@@ -87,7 +89,8 @@ export async function acceptQuotation(
             .values({ quotation_accepted_id: id })
             .execute();
         await checkQuotationFacts(transaction);
-        const accepted = { quotationId, jobId: quotation.jobId };
+        const taskIds = await createJobTasks(transaction, quotation.jobId);
+        const accepted = { quotationId, jobId: quotation.jobId, taskIds };
         await options.onAccepted?.(transaction, accepted);
         return accepted;
       }),

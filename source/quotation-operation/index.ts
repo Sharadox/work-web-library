@@ -225,7 +225,7 @@ export function createQuotationOperations(options: QuotationOperationOptions) {
       description:
         "Accepts a sent quotation before the end of its last day, storing the proof (the typed name, address, browser, the terms' and PDF's SHA-256, the Account as it is) and starting the job's work. The Account, person, address and browser come from the trusted context, never from the input.",
       input: z.object({ quotationId: id, typedName: text(200), earlyStart: z.boolean() }),
-      output: z.object({ quotationId: id, jobId: id }),
+      output: z.object({ quotationId: id, jobId: id, taskIds: z.array(id) }),
       run: (database, input, context) =>
         acceptQuotation(database, { ...input, ...requireCallerProof(context) }, options),
     }),

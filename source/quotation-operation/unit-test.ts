@@ -84,8 +84,8 @@ test("runs every operation as an agent would", async () => {
     ipAddress: "192.0.2.1",
     userAgent: "Firefox",
   });
-  expect(await call("quotation-accept", body, caller)).toEqual({ quotationId, jobId });
-  expect(accepted).toEqual([{ quotationId, jobId }]);
+  expect(await call("quotation-accept", body, caller)).toEqual({ quotationId, jobId, taskIds: [] });
+  expect(accepted).toEqual([{ quotationId, jobId, taskIds: [] }]);
   const read = (await call("quotation-read", { quotationId })) as { state: string; viewedCount: number };
   expect(read).toMatchObject({
     state: "accepted",

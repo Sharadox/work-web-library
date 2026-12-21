@@ -24,7 +24,6 @@ import { declareOperation } from "@sharadox/work-web-library/work-operation";
 import { WorkRefusal } from "@sharadox/work-web-library/work-refusal";
 import type { ChangeOrderApplyOptions } from "@sharadox/work-web-library/change-order/type";
 import type { WorkOperation } from "@sharadox/work-web-library/work-operation/type";
-import type { WorkOptions } from "@sharadox/work-web-library/work/type";
 
 const id = z.uuid();
 const text = (maximum: number) => z.string().max(maximum * 2);
@@ -98,9 +97,9 @@ const changeOrder = z.object({
       lineAmountAfter: money,
     }),
   ),
-  totalBefore: money,
-  totalAfter: money,
-  difference: money,
+  totalBefore: money.nullable(),
+  totalAfter: money.nullable(),
+  difference: money.nullable(),
 });
 
 /**
@@ -119,7 +118,7 @@ const changeOrder = z.object({
  * const approve = operations["approval-approve"];
  * await approve.run(database, approve.input.parse({ approvalId, ...fromSession }));
  */
-export function createApprovalOperations(options: Pick<WorkOptions, "currency"> & ChangeOrderApplyOptions) {
+export function createApprovalOperations(options: ChangeOrderApplyOptions) {
   return {
     "approval-list": declareOperation({
       name: "approval-list",

@@ -21,13 +21,16 @@ export interface QuotationAcceptInput {
 export interface QuotationAccepted {
   quotationId: string;
   jobId: string;
+  /** The job's tasks made on acceptance (`createJobTasks`: its items' and its own, optional ones aside). */
+  taskIds: string[];
 }
 
 /** The options accepting needs: the company's clock, and what else must happen in the same transaction. */
 export interface QuotationAcceptOptions extends Pick<WorkOptions, "now" | "timeZone"> {
   /**
-   * Runs inside the acceptance's transaction, after the proof is stored: the platform creates the tasks, payment
-   * requests and commission there, so a failure undoes the acceptance too.
+   * Runs inside the acceptance's transaction, after the proof is stored and the job's tasks are made: the platform
+   * creates the payment requests and commission there (and optional tasks, with `createJobTasks`' `optionalKeys`), so
+   * a failure undoes the acceptance too.
    */
   onAccepted?: (transaction: Kysely<WorkDatabase>, accepted: QuotationAccepted) => Promise<void>;
 }

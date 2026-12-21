@@ -1,29 +1,55 @@
-import type { Kysely } from "kysely";
-import { addMoney } from "@sharadox/money-web-library/money-add";
+import { sql, type Kysely } from "kysely";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { multiplyMoney } from "@sharadox/money-web-library/money-multiply";
 import { subtractMoney } from "@sharadox/money-web-library/money-subtract";
-import { sumMoney } from "@sharadox/money-web-library/money-sum";
 import { selectApprovals, toApprovalSummary } from "@sharadox/work-web-library/approval-select";
+import { writeChangeOrderItems } from "@sharadox/work-web-library/change-order-item-write";
+import { readJobTotal } from "@sharadox/work-web-library/job-total-read";
 import { readMoney } from "@sharadox/work-web-library/money-read";
+import type { Money } from "@sharadox/money-web-library/money/type";
 import type { ChangeOrder } from "@sharadox/work-web-library/change-order/type";
 import type { WorkDatabase } from "@sharadox/work-web-library/work-database/type";
 import type { WorkOptions } from "@sharadox/work-web-library/work/type";
 
 /**
- * One change order with its changes and what they do to the sum of the job's lines (quantity × unit amount, rounded
- * half up per line, before discounts and tax), or null when there is none. The exact totals with discounts and tax
- * come from the job's totals (`calculateJobTotals`). A rejected or withdrawn change order lists no added items (they
- * were deleted).
+ * The job's total now and as it would be with the change order's items written, inside a savepoint rolled back at
+ * once, so nothing changes.
+ */
+async function simulateTotals(
+  database: Kysely<WorkDatabase>,
+  jobId: string,
+  changeOrderId: string,
+  options: Pick<WorkOptions, "currency" | "pricesIncludeTax" | "taxRounding">,
+): Promise<[Money | null, Money | null]> {
+  return inTransaction(database, async (transaction) => {
+    await sql`savepoint change_order_read`.execute(transaction);
+    try {
+      const before = await readJobTotal(transaction, jobId, options);
+      await writeChangeOrderItems(transaction, changeOrderId);
+      return [before, await readJobTotal(transaction, jobId, options)];
+    } finally {
+      await sql`rollback to savepoint change_order_read`.execute(transaction);
+    }
+  });
+}
+
+/**
+ * One change order with its changes (each line's quantity × unit amount) and the job's exact total before and after
+ * it (`calculateJobTotals`: discounts and tax included): today's and with its items written (inside a savepoint
+ * rolled back, so reading changes nothing) while it isn't applied, else those kept when it was applied. A total is
+ * null while an active item has no price. Null when there is no such change order. A rejected or withdrawn change
+ * order lists no added items (they were deleted).
  *
  * @example
- * const changeOrder = await readChangeOrder(database, changeOrderId, { currency: "EUR" });
- * changeOrder?.difference; // { amount: 13998, currency: "EUR" }
+ * const changeOrder = await readChangeOrder(database, changeOrderId, workOptions);
+ * changeOrder?.difference; // { amount: 12598, currency: "EUR" }
  */
 export async function readChangeOrder(
   database: Kysely<WorkDatabase>,
   changeOrderId: string,
-  { currency }: Pick<WorkOptions, "currency">,
+  options: Pick<WorkOptions, "currency" | "pricesIncludeTax" | "taxRounding">,
 ): Promise<ChangeOrder | null> {
+  const { currency } = options;
   const changeOrder = await database
     .selectFrom("change_order")
     .innerJoin("change_order_approval", "change_order_approval.change_order_id", "change_order.id")
@@ -39,6 +65,26 @@ export async function readChangeOrder(
             .whereRef("change_order_applied.change_order_id", "=", "change_order.id"),
         )
         .as("applied"),
+      expression
+        .selectFrom("change_order_applied")
+        .innerJoin(
+          "change_order_applied_total_before",
+          "change_order_applied_total_before.change_order_applied_id",
+          "change_order_applied.id",
+        )
+        .select("change_order_applied_total_before.amount")
+        .whereRef("change_order_applied.change_order_id", "=", "change_order.id")
+        .as("applied_total_before"),
+      expression
+        .selectFrom("change_order_applied")
+        .innerJoin(
+          "change_order_applied_total_after",
+          "change_order_applied_total_after.change_order_applied_id",
+          "change_order_applied.id",
+        )
+        .select("change_order_applied_total_after.amount")
+        .whereRef("change_order_applied.change_order_id", "=", "change_order.id")
+        .as("applied_total_after"),
     ])
     .where("change_order.id", "=", changeOrderId)
     .executeTakeFirst();
@@ -46,7 +92,7 @@ export async function readChangeOrder(
   const money = (value: string | number | null) => readMoney(value ?? 0, currency);
   const line = (quantity: string | number, unitAmount: string | number | null) =>
     multiplyMoney(money(unitAmount), quantity);
-  const [approval, added, removed, repriced, active] = await Promise.all([
+  const [approval, added, removed, repriced] = await Promise.all([
     selectApprovals(database).where("approval.id", "=", changeOrder.approval_id).executeTakeFirstOrThrow(),
     database
       .selectFrom("change_order_item_added")
@@ -85,30 +131,6 @@ export async function readChangeOrder(
       .where("change_order_price_changed.change_order_id", "=", changeOrderId)
       .orderBy("item.position")
       .execute(),
-    database
-      .selectFrom("item")
-      .leftJoin("item_price", "item_price.item_id", "item.id")
-      .select(["item.quantity", "item_price.unit_amount"])
-      .where("item.job_id", "=", changeOrder.job_id)
-      .where((expression) =>
-        expression.not(
-          expression.or([
-            expression.exists(
-              expression
-                .selectFrom("item_canceled")
-                .select("item_canceled.id")
-                .whereRef("item_canceled.item_id", "=", "item.id"),
-            ),
-            expression.exists(
-              expression
-                .selectFrom("item_pending_change")
-                .select("item_pending_change.id")
-                .whereRef("item_pending_change.item_id", "=", "item.id"),
-            ),
-          ]),
-        ),
-      )
-      .execute(),
   ]);
   const addedItems = added.map((row) => ({
     itemId: row.id,
@@ -135,25 +157,10 @@ export async function readChangeOrder(
     lineAmountBefore: line(row.quantity, row.unit_amount_before),
     lineAmountAfter: line(row.quantity, row.unit_amount_after),
   }));
-  const difference = subtractMoney(
-    sumMoney(
-      [
-        ...addedItems.map(({ lineAmount }) => lineAmount),
-        ...repricedItems.map(({ lineAmountBefore, lineAmountAfter }) =>
-          subtractMoney(lineAmountAfter, lineAmountBefore),
-        ),
-      ],
-      currency,
-    ),
-    sumMoney(
-      removedItems.map(({ lineAmount }) => lineAmount),
-      currency,
-    ),
-  );
-  const current = sumMoney(
-    active.map((row) => line(row.quantity, row.unit_amount)),
-    currency,
-  );
+  const kept = (amount: string | number | null) => (amount === null ? null : money(amount));
+  const [totalBefore, totalAfter] = changeOrder.applied
+    ? [kept(changeOrder.applied_total_before), kept(changeOrder.applied_total_after)]
+    : await simulateTotals(database, changeOrder.job_id, changeOrderId, options);
   const summary = toApprovalSummary(approval);
   return {
     id: changeOrderId,
@@ -166,8 +173,8 @@ export async function readChangeOrder(
     addedItems,
     removedItems,
     repricedItems,
-    totalBefore: changeOrder.applied ? subtractMoney(current, difference) : current,
-    totalAfter: changeOrder.applied ? current : addMoney(current, difference),
-    difference,
+    totalBefore,
+    totalAfter,
+    difference: totalBefore && totalAfter ? subtractMoney(totalAfter, totalBefore) : null,
   };
 }

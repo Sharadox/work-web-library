@@ -117,6 +117,8 @@ export const WORK_TABLES = [
   "change_order_price_changed",
   "item_pending_change",
   "change_order_applied",
+  "change_order_applied_total_before",
+  "change_order_applied_total_after",
   "time_entry",
   "time_entry_end",
   "time_entry_running",
@@ -936,6 +938,16 @@ function quotationLineUnitMigration(schema: string): string {
 }
 
 /**
+ * 0004: an applied change order keeps the job's total (discounts and tax included) from just before and just after it
+ * (`change_order_applied_total_before`, `_after`; each absent when an active item had no price then).
+ */
+function changeOrderTotalMigration(): string {
+  return ["before", "after"]
+    .map((moment) => markWith(`change_order_applied_total_${moment}`, "change_order_applied", amount("amount")))
+    .join("");
+}
+
+/**
  * work-web-library's migrations, forward only, for `migrate` (or `migrateWork`, which runs them in the right schema):
  * the work's tables in `schema` (`platform` unless told), acceptances, approvals, assignees and staff links
  * referencing `accountTable` (`account.account`), task types' performers `roleTable` (`account.role`), and the audit
@@ -969,5 +981,6 @@ export function createWorkMigrations({
     { name: "0001-work", sql },
     { name: "0002-time-stop", sql: timeStopMigration(schema) },
     { name: "0003-quotation-line-unit", sql: quotationLineUnitMigration(schema) },
+    { name: "0004-change-order-total", sql: changeOrderTotalMigration() },
   ];
 }
