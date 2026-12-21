@@ -19,3 +19,8 @@ What changed in each version of `@sharadox/work-web-library`, newest first.
 - Staff members linked to Accounts, with hourly costs from a date; time entries timed (one running per person) or
   typed in, stopped when their task is finished or canceled (migration `0002-time-stop`); labor per job and the Time
   per Person report, costed at the hourly cost of each entry's day; their operations (`createTimeOperations`).
+- Job totals (`calculateJobTotals`, money-web-library's `calculateTotals` over the active items and their discounts)
+  and quotations: frozen drafts (`freezeQuotation`), their PDF (`attachQuotationFile`), sending (withdrawing the open
+  one), views, acceptance with its proof and an `onAccepted` hook in the same transaction, declining, withdrawing,
+  the hourly expiry and extending (`readQuotation`, `listQuotations`), and their operations
+  (`createQuotationOperations`).

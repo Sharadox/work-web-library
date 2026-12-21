@@ -267,6 +267,72 @@ uncostedMinutes }`): the time on the job's tasks whose task type has `task_type_
   least one filter), `staff-list`, `staff-read` (with its hourly costs) (read), `staff-create`, `staff-update`,
   `staff-link`, `staff-unlink`, `staff-hourly-cost-set` (write), `report-time-read`, `job-labor-read` (read).
 
+### Totals and quotations
+
+Amounts are money-web-library's `Money` (integer minor units in `options.currency`); the arithmetic is its
+`calculateTotals` and `applyDiscounts`. Every function changing several rows runs in one transaction (joining the
+caller's), checks the quotation's transition with `checkQuotationTransition`, and turns the tables' own refusals into a
+`WorkRefusal` with `databaseErrorCode` in its detail. Rendering, storing and emailing the PDF are the application's.
+
+- **`job-total-calculate`** `calculateJobTotals(database, jobId, options)` → `JobTotals`: the active items (neither
+  `item_canceled` nor `item_pending_change`) in position order, each `{ itemId, position, description, quantity,
+taxBasisPoints, unitAmount, amount, discounts, discount, jobDiscount, net, tax, total }`, the job's `discounts`
+  (`{ discountId, description, basisPoints | null, amount }`, percentages then amounts, in the order made), the
+  totals and `taxes` per rate (highest first). Prices with or without tax and `taxRounding` from the options.
+  Refusals: `job-missing`, `item-unpriced` (detail `itemId`).
+- **`quotation-freeze`** `freezeQuotation(database, { jobId, validityDays, termsVersionId? }, options)` →
+  `{ quotationId, version, number, validUntil }`: a draft, the job's next version, its number from
+  `nextNumber(…, "quotation", options.numbering.quotation)`, valid until today + `validityDays` in the company's time
+  zone, with its frozen `quotation_line`s, `quotation_line_discount`s, `quotation_discount`s, `quotation_tax` per rate
+  and `quotation_terms`. Refusals: `validity-invalid` (0–3650 whole days), `job-missing`, `job-canceled`,
+  `job-accepted` (an accepted job changes through change orders), `item-unpriced`, `job-empty`, `terms-missing`,
+  `quotation-number-taken`.
+- **`quotation-file-attach`** `attachQuotationFile(database, { quotationId, fileId, sha256 })`: the rendered PDF of a
+  draft. Refusals: `quotation-missing`, `quotation-not-draft`, `quotation-file-attached`, `file-invalid`.
+- **`quotation-send`** `sendQuotation(database, quotationId, options)` → `{ withdrawnQuotationId }`: writes
+  `quotation_sent` and, in the same transaction, `quotation_withdrawn` for the job's open sent one. Refusals:
+  `quotation-missing`, `quotation-not-draft`, `job-canceled`, `job-accepted`, `quotation-expired` (its day already
+  passed), `quotation-open-exists`.
+- **`quotation-view-record`** `recordQuotationView(database, { quotationId, ipHash })`: one `quotation_viewed` each
+  time the client opens it. Refusals: `quotation-missing`, `quotation-not-sent` (a draft), `ip-hash-invalid`.
+- **`quotation-accept`** `acceptQuotation(database, { quotationId, accountId, person: { name, identifier, email },
+typedName, ipAddress, userAgent, earlyStart }, options)` → `{ quotationId, jobId }`: only a sent one until the end
+  of `valid_until` in the company's time zone; stores the proof (`quotation_accepted` with the terms' and PDF's
+  SHA-256, `quotation_accepted_by`, `quotation_accepted_account`, `quotation_accepted_early_start`), then calls
+  `options.onAccepted?.(transaction, { quotationId, jobId })` in the same transaction (its throw undoes it all).
+  Refusals: `quotation-missing`, `quotation-expired`, `quotation-not-sent`, `job-canceled`, `quotation-incomplete`
+  (no PDF or no terms), `acceptance-invalid`, `account-missing`. Types `QuotationAcceptInput`,
+  `QuotationAcceptOptions`, `QuotationAccepted`.
+- **`quotation-decline`** `declineQuotation(database, { quotationId, reasonText? })`. Refusals: `quotation-missing`,
+  `quotation-not-sent`, `reason-invalid`.
+- **`quotation-withdraw`** `withdrawQuotation(database, quotationId)`. Refusals: `quotation-missing`,
+  `quotation-not-open`.
+- **`quotation-expire`** `expireQuotations(database, options)` → the ids expired: the hourly job, every sent
+  quotation past its day gets `quotation_expired`.
+- **`quotation-extend`** `extendQuotation(database, { quotationId, validUntil }, options)`: deletes
+  `quotation_expired` and moves `valid_until`. Refusals: `quotation-missing`, `quotation-not-expired`,
+  `valid-until-invalid` (not a date, or before today), `job-canceled`, `job-accepted`, `quotation-open-exists`.
+- **`quotation-read`** `readQuotation(database, quotationId, options)` → `Quotation | null`: lines (with their own
+  discounts and the item type's `unit`), discounts, `taxes`, totals, `state`, `file`, `terms`, `facts` (`sentAt`,
+  `acceptedAt`, `declinedAt`, `withdrawnAt`, `expiredAt`), `declineReason`, `viewedCount`, `lastViewedAt` and the
+  `acceptance` proof (`accountId` null once the Account is gone).
+- **`quotation-list`** `listQuotations(database, { jobId?, clientPartyId?, cursor?, limit? }, options)` →
+  `Page<QuotationSummary>` (`{ id, jobId, clientPartyId, version, number, validUntil, state, total, createdAt }`),
+  newest first.
+- **`quotation-operation`** `createQuotationOperations(options)` → `job-total-read`, `quotation-list`,
+  `quotation-read`, `quotation-view-record` (way read), `quotation-freeze` (create), `quotation-file-attach`,
+  `quotation-send`, `quotation-withdraw`, `quotation-extend`, `quotation-accept`, `quotation-decline` (write). The
+  application gives `quotation-accept` the Account, address and browser from the caller. Type
+  `QuotationOperationOptions` (`WorkOptions` and `onAccepted`).
+- Helpers: **`quotation-find`** `findQuotation(database, quotationId, { lock? })` → `{ id, jobId, version, number,
+validUntil, state }` (refusal `quotation-missing`), `selectQuotationFacts()`; **`quotation-fact-check`**
+  `checkQuotationFacts(transaction)` (runs the deferred fact checks now); **`quotation-job-check`**
+  `checkQuotationJob(database, jobId)` (refusals `job-canceled`, `job-accepted`); **`work-error-translate`**
+  `translateDatabaseErrors(work, { [code]: reason })`.
+- Tests: **`test-quotation-job`** `createTestQuotationJob(database, { items, discounts?, clientPartyId?, canceled? })`,
+  **`test-quotation`** `createTestQuotation(database, options, { validityDays?, terms?, file?, sent?, jobId? })`,
+  **`test-terms-version`** `createTestTermsVersion(database)`.
+
 ## License
 
 Licença de Código Aberto Sharadox (Sharadox Open Source License), versão 0.3.0. See [LICENSE.md](LICENSE.md): the
