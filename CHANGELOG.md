@@ -19,6 +19,14 @@ What changed in each version of `@sharadox/work-web-library`, newest first.
 - Staff members linked to Accounts, with hourly costs from a date; time entries timed (one running per person) or
   typed in, stopped when their task is finished or canceled (migration `0002-time-stop`); labor per job and the Time
   per Person report, costed at the hourly cost of each entry's day; their operations (`createTimeOperations`).
+- The work's configuration written and read (`writeWorkConfiguration`, `readWorkConfiguration`): tax rates, task
+  types and their Roles, item types with base prices and task templates, job-level tasks; rows left out deleted unless
+  still used (answered as kept); base price changes copied to items that follow them. Terms versions
+  (`createTermsVersion`, `listTermsVersions`).
+- Jobs (`createJob`, `readJob`, `listJobs`, `updateJob`, notes, priority, start, deadline, promised finish,
+  `cancelJob`, `deleteJob`, `deliverJob`, `closeJob`), items (`createItem` with labels, `readItem`, `listItems`,
+  `readItemByLabel`, `updateItem`, `setItemPrice`, `resetItemPrice`, `cancelItem`) and discounts (`createDiscount`,
+  `updateDiscount`, `deleteDiscount`), and their operations (`createJobOperations`).
 - Job totals (`calculateJobTotals`, money-web-library's `calculateTotals` over the active items and their discounts)
   and quotations: frozen drafts (`freezeQuotation`), their PDF (`attachQuotationFile`), sending (withdrawing the open
   one), views, acceptance with its proof and an `onAccepted` hook in the same transaction, declining, withdrawing,
