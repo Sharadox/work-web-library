@@ -55,3 +55,7 @@ What changed in each version of `@sharadox/work-web-library`, newest first.
 - One module for the value checks (`value-check`, replacing `date-check`, `task-value-check` and
   `normalizeTypedText`), one job lock (`lockJob`, replacing `lockChangeableJob`), the job's discounts read once
   (`readDiscounts`) and base prices copied once (`copyBasePrice`), and shared test fixtures (`test-job-fixture`).
+- The screens, in English and Portuguese, from interface-web-library's pieces: the role feed with its timer bar
+  (`FeedView`), the job page for the staff and the client (`JobView`), the quotation editor (`QuotationEditor`), the
+  client's quotation with Accept and Decline (`QuotationClientView`), approvals and change orders (`ApprovalView`),
+  the totals (`QuotationTotal`), and their words (`work-words`).

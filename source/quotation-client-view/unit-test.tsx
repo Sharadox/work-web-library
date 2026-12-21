@@ -1,0 +1,145 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { QuotationClientView } from "@sharadox/work-web-library/quotation-client-view";
+import type { QuotationClientViewProperties } from "@sharadox/work-web-library/quotation-client-view/type";
+import type { Quotation, QuotationLine } from "@sharadox/work-web-library/quotation-read/type";
+
+afterEach(cleanup);
+
+const euro = (amount: number) => ({ amount, currency: "EUR" });
+const line = (id: string, description: string, discount = 0): QuotationLine => ({
+  id,
+  position: 0,
+  itemId: id,
+  description,
+  quantity: "2.000",
+  unit: "meter",
+  unitAmount: euro(5_000),
+  amount: euro(10_000),
+  discounts: discount ? [{ description: "Sale", amount: euro(discount) }] : [],
+  discount: euro(discount),
+  jobDiscount: euro(0),
+  net: euro(10_000 - discount),
+  taxBasisPoints: 2300,
+  tax: euro(2_300),
+  total: euro(12_300),
+});
+const QUOTATION = {
+  id: "quotation",
+  jobId: "job",
+  clientPartyId: "client",
+  version: 1,
+  number: "ORC-2027-0001",
+  validUntil: "2027-01-31",
+  state: "sent",
+  createdAt: new Date("2027-01-01T00:00:00Z"),
+  amount: euro(20_000),
+  discount: euro(1_000),
+  jobDiscount: euro(0),
+  net: euro(19_000),
+  tax: euro(4_370),
+  total: euro(23_370),
+  lines: [line("fabric", "Curtain fabric", 1_000), line("rail", "Rail")],
+  discounts: [],
+  taxes: [{ basisPoints: 2300, net: euro(19_000), tax: euro(4_370), total: euro(23_370) }],
+  file: null,
+  terms: null,
+  facts: { sentAt: new Date(), acceptedAt: null, declinedAt: null, withdrawnAt: null, expiredAt: null },
+  declineReason: null,
+  viewedCount: 1,
+  lastViewedAt: null,
+  acceptance: null,
+} satisfies Quotation;
+const actions = () => ({ onAccept: vi.fn(async () => null), onDecline: vi.fn(async () => null) });
+const view = (properties: Partial<QuotationClientViewProperties> & ReturnType<typeof actions>) => (
+  <ToastProvider label="Communications" dismissLabel="Dismiss">
+    <QuotationClientView
+      locale="en"
+      quotation={Promise.resolve(QUOTATION)}
+      termsHref="/en/terms/2027"
+      pdfHref="/en/quotation/quotation.pdf"
+      {...properties}
+    />
+  </ToastProvider>
+);
+
+test("while on its way, its card and a skeleton", () => {
+  render(view({ ...actions(), quotation: new Promise(() => {}) }));
+  expect(screen.getByRole("heading", { name: "Quotation" })).toBeTruthy();
+  expect(screen.getByRole("status", { name: "Loading…" })).toBeTruthy();
+});
+
+test("shows the lines, their discounts, the VAT, the totals, the validity, the terms and the PDF", async () => {
+  await act(async () => render(view(actions())));
+  expect(screen.getByRole("heading", { name: "Quotation ORC-2027-0001" })).toBeTruthy();
+  expect(screen.getByText("Valid Until 31 January 2027")).toBeTruthy();
+  const fabric = within(screen.getByText("Curtain fabric").closest("tr")!);
+  expect(fabric.getByText("2 m")).toBeTruthy();
+  expect(fabric.getByText("€50.00")).toBeTruthy();
+  expect(fabric.getByText("Sale −€10.00")).toBeTruthy();
+  expect(fabric.getByText("23%")).toBeTruthy();
+  expect(screen.getByText("Total").nextSibling!.textContent).toBe("€233.70");
+  expect(screen.getByRole("link", { name: "Terms and Conditions" }).getAttribute("href")).toBe("/en/terms/2027");
+  expect(screen.getByRole("link", { name: "Download PDF" }).getAttribute("target")).toBe("_blank");
+});
+
+test("accepting needs the name and the terms, and then shows the quotation accepted", async () => {
+  const given = actions();
+  given.onAccept.mockResolvedValueOnce({ reason: "quotation-expired" } as never);
+  await act(async () => render(view(given)));
+  const accept = screen.getByRole("button", { name: "Accept" }) as HTMLButtonElement;
+  expect(accept.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Your Full Name"), { target: { value: "  Ana Silva " } });
+  expect(accept.disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText("I have read and accept the terms and conditions."));
+  fireEvent.click(screen.getByLabelText("Start the work before the withdrawal period ends."));
+  expect(accept.disabled).toBe(false);
+  await act(async () => fireEvent.click(accept));
+  expect(given.onAccept).toHaveBeenCalledWith({ typedName: "Ana Silva", earlyStart: true });
+  expect(screen.getByText("This quotation has expired.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Accept" })).toBeTruthy();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Accept" })));
+  expect(screen.getByText("Quotation accepted. Thank you.")).toBeTruthy();
+  expect(screen.getByText("Accepted")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+});
+
+test("declining asks for an optional reason; Cancel changes nothing", async () => {
+  const given = actions();
+  await act(async () => render(view(given)));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Decline" })));
+  const dialog = within(screen.getByRole("dialog", { name: "Decline the Quotation" }));
+  await act(async () => fireEvent.click(dialog.getByRole("button", { name: "Cancel" })));
+  expect(given.onDecline).not.toHaveBeenCalled();
+  await act(async () => fireEvent.click(screen.getAllByRole("button", { name: "Decline" })[0]!));
+  await act(async () => fireEvent.click(dialog.getByRole("button", { name: "Decline" })));
+  expect(given.onDecline).toHaveBeenCalledWith(null);
+  expect(screen.getByText("Declined")).toBeTruthy();
+  cleanup();
+  const again = actions();
+  again.onDecline.mockResolvedValueOnce({ reason: "quotation-not-sent" } as never);
+  await act(async () => render(view(again)));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Decline" })));
+  const second = within(screen.getByRole("dialog", { name: "Decline the Quotation" }));
+  fireEvent.change(second.getByLabelText("Reason (Optional)"), { target: { value: "Too dear" } });
+  await act(async () => fireEvent.click(second.getByRole("button", { name: "Decline" })));
+  expect(again.onDecline).toHaveBeenCalledWith("Too dear");
+  expect(screen.getByText("This quotation can't be answered now.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Accept" })).toBeTruthy();
+  await act(async () =>
+    fireEvent(screen.getByRole("dialog", { name: "Decline the Quotation" }), new Event("cancel", { cancelable: true })),
+  );
+});
+
+test("an answered quotation, in Portuguese, can't be answered again and has no PDF link without one", async () => {
+  const accepted = { ...QUOTATION, state: "accepted" as const, discount: euro(0) };
+  await act(async () =>
+    render(view({ ...actions(), locale: "pt", pdfHref: undefined, quotation: Promise.resolve(accepted) })),
+  );
+  expect(screen.getByText("Aceite")).toBeTruthy();
+  expect(screen.getByText("Este orçamento já não pode ser respondido.")).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Descarregar PDF" })).toBeNull();
+});
