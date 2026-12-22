@@ -140,6 +140,11 @@ export const WORK_WORDS = {
       en: "Materials, samples, designs and changes to approve show here.",
       pt: "Materiais, amostras, desenhos e alterações a aprovar aparecem aqui.",
     },
+    noApprovalsClientText: {
+      en: "What we ask you to approve (materials, samples, designs, changes) shows here.",
+      pt: "O que lhe pedirmos para aprovar (materiais, amostras, desenhos, alterações) aparece aqui.",
+    },
+    waitingForYou: { en: "Waiting for Your Answer", pt: "À Espera da Sua Resposta" },
     approve: { en: "Approve", pt: "Aprovar" },
     approved: { en: "Approved.", pt: "Aprovado." },
     reject: { en: "Reject", pt: "Rejeitar" },

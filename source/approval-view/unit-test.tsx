@@ -177,3 +177,22 @@ test("unknown totals and a lower total, in Portuguese; no approvals says so", as
   await act(async () => render(view({ approvals: Promise.resolve([]) })));
   expect(screen.getByRole("heading", { name: "No Approvals" })).toBeTruthy();
 });
+
+test("for the client: never a draft or a withdrawn one, and what waits is waiting for their answer", async () => {
+  const approvals = Promise.resolve([
+    ...ENTRIES,
+    { approval: approval("old", "Old sample", { kind: "sample", state: "withdrawn" }), changeOrder: null },
+    { approval: approval("done", "Lining", { state: "approved" }), changeOrder: null },
+  ]);
+  await act(async () => render(view({ approvals, audience: "client" })));
+  expect(screen.queryByRole("heading", { name: "Design" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Old sample" })).toBeNull();
+  expect(card("Fabric choice").getByText("Waiting for Your Answer")).toBeTruthy();
+  expect(card("Lining").getByText("Approved")).toBeTruthy();
+  cleanup();
+  await act(async () => render(view({ audience: "client", locale: "pt", approvals: Promise.resolve([ENTRIES[2]!]) })));
+  expect(screen.getByText("Sem Aprovações")).toBeTruthy();
+  expect(
+    screen.getByText("O que lhe pedirmos para aprovar (materiais, amostras, desenhos, alterações) aparece aqui."),
+  ).toBeTruthy();
+});

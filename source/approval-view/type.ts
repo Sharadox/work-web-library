@@ -13,6 +13,11 @@ export interface ApprovalViewProperties {
   locale: WorkLocale;
   /** A job's approvals, on their way (`listApprovals`, with `readChangeOrder` for change orders). */
   approvals: Promise<ApprovalViewEntry[]>;
+  /**
+   * Who reads it: `staff` (every approval, as it is) or `client` (never a draft nor a withdrawn one, and what waits
+   * is waiting for their answer). `staff` unless told.
+   */
+  audience?: "staff" | "client";
   /** The client's answers to a sent approval (the proof from the trusted context); without them, no answer buttons. */
   onApprove?: (approvalId: string) => Promise<ScreenAnswer>;
   onReject?: (approvalId: string, comment: string) => Promise<ScreenAnswer>;

@@ -212,3 +212,37 @@ test("without a job page or names, the job number and the task type's id; Escape
   await act(async () => fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true })));
   expect(given.onHold).not.toHaveBeenCalled();
 });
+
+test("each section has an id for a side menu to glide to, the skeleton's too", async () => {
+  const { container, unmount } = render(view({ ...actions(), feed: new Promise(() => {}) }));
+  const ids = () => [...container.querySelectorAll("section[id]")].map((section) => section.id);
+  expect(ids()).toEqual(["now", "next", "on-hold", "assigned-to-others"]);
+  unmount();
+  const loaded = await act(async () => render(view(actions())));
+  expect([...loaded.container.querySelectorAll("section[id]")].map((section) => section.id)).toEqual([
+    "now",
+    "next",
+    "on-hold",
+    "assigned-to-others",
+  ]);
+});
+
+test("each task's materials, drawn by the page, under its details", async () => {
+  await act(async () =>
+    render(
+      view({
+        ...actions(),
+        renderMaterials: (value) => (value.id === "sewing" ? <p>Velvet · Workshop · F-03</p> : null),
+      }),
+    ),
+  );
+  expect(within(card("Sewing")).getByText("Velvet · Workshop · F-03")).toBeTruthy();
+  expect(within(card("Cutting")).queryByText("Velvet · Workshop · F-03")).toBeNull();
+});
+
+test("without onPutFirst, More offers only Put on Hold", async () => {
+  await act(async () => render(view({ ...actions(), onPutFirst: undefined } as unknown as Parameters<typeof view>[0])));
+  fireEvent.click(within(card("Sewing")).getByRole("button", { name: "More" }));
+  expect(screen.queryByRole("menuitem", { name: "Put First" })).toBeNull();
+  expect(screen.getByRole("menuitem", { name: "Put on Hold" })).toBeTruthy();
+});

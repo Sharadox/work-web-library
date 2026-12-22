@@ -1,5 +1,6 @@
 import type { ScreenAnswer } from "@sharadox/interface-web-library/screen-action/type";
-import type { Feed } from "@sharadox/work-web-library/feed-order/type";
+import type { ReactNode } from "react";
+import type { Feed, FeedTask } from "@sharadox/work-web-library/feed-order/type";
 import type { TimeEntry } from "@sharadox/work-web-library/time-entry/type";
 import type { WorkLocale } from "@sharadox/work-web-library/work-words/type";
 
@@ -18,6 +19,8 @@ export interface FeedViewProperties {
   names: FeedNames;
   /** The person's running time entry, on its way (`time-entry-running-read`); without it, no timer. */
   timer?: Promise<TimeEntry | null>;
+  /** A task's materials (what it needs, arrived or not, and where), drawn under its details; without it, none. */
+  renderMaterials?: (task: FeedTask) => ReactNode;
   /** Where a job's page is: its id is added after (`/en/job/`). */
   jobHref?: string;
   /** Server actions around the task functions, each answering null once done or a refusal. */
@@ -25,7 +28,8 @@ export interface FeedViewProperties {
   onFinish: (taskId: string) => Promise<ScreenAnswer>;
   onHold: (taskId: string, reason: string) => Promise<ScreenAnswer>;
   onResume: (taskId: string) => Promise<ScreenAnswer>;
-  onPutFirst: (taskId: string) => Promise<ScreenAnswer>;
+  /** Puts a task at the top of the feed (`priority:write`); without it, More has no Put First. */
+  onPutFirst?: (taskId: string) => Promise<ScreenAnswer>;
   /** Starts the person's timer on a task (`time-entry-start`). */
   onTimerStart?: (taskId: string) => Promise<ScreenAnswer>;
   /** Stops the person's running timer (`time-entry-stop`). */
