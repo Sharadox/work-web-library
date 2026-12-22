@@ -648,7 +648,7 @@ from one module.
 
 - **`work-words`** `WORK_WORDS` (every word of the screens, `{ en, pt }`: feed, timer, job, quotation, approval,
   units, blockers, every state, refusals), `say(text, locale)`, `explainWorkRefusal({ reason }, locale)` (a known
-  refusal's words, else "That didn't work"), `writeMoney(money, locale)`, `writeDay("yyyy-mm-dd", locale)`,
+  refusal's words; a reason the application already put in words, as it is; else "That didn't work"), `writeMoney(money, locale)`, `writeDay("yyyy-mm-dd", locale)`,
   `writeQuantity(quantity, unit, locale)`, `writeRate(basisPoints, locale)`, `localeTag(locale)` (`en-GB`, `pt-PT`),
   `STATE_TONES` (each state's badge tone). Types `WorkLocale`, `WorkText`.
 - **`feed-view`** `<FeedView locale feed names timer? jobHref? renderMaterials? onStart onFinish onHold onResume
@@ -669,12 +669,13 @@ onItemRemove onPriceSet onDiscountAdd onDiscountRemove onSend />`: the staff's q
   quantity); the job's discounts (a percentage or a fixed amount) with Add Discount and Remove; the totals with VAT per
   rate (`totals` null while an item has no price, saying so); Send. `editable={false}` shows it read-only. Types
   `QuotationEditorItemType`, `QuotationEditorItemAdd`, `QuotationEditorDiscountAdd`.
-- **`quotation-client-view`** `<QuotationClientView locale quotation termsHref pdfHref? onAccept onDecline />`: the
+- **`quotation-client-view`** `<QuotationClientView locale quotation termsHref? pdfHref? onAccept onDecline />`: the
   client's quotation (`readQuotation`): number, state, last valid day, its lines in a table that scrolls on its own
   on narrow screens (each discount under its line), the totals, the terms and the PDF (opened beside the page, so the
-  answer typed stays); while sent, Accept once the full name is typed and the terms ticked (with the early start
-  choice: `onAccept({ typedName, earlyStart })`, the proof coming from the trusted context), or Decline with an
-  optional reason (`onDecline(reason | null)`).
+  answer typed stays; each link only when given, never one to nowhere); while sent, Accept once the full name is
+  typed and the terms ticked (with the early start choice: `onAccept({ typedName, earlyStart })`, the proof coming
+  from the trusted context), or Decline with an optional reason (`onDecline(reason | null)`), each with its
+  notification; once closed, how it ended and on which day ("You accepted this quotation on 4 January 2027.").
 - **`approval-view`** `<ApprovalView locale approvals audience? onApprove? onReject? onSend? onWithdraw? />`: a job's approvals
   (`{ approval, changeOrder }`): title, kind, state, description; a change order's added, removed and repriced items
   and the job's total before, after and the difference ("Not yet known" while null); the client's Approve and Reject

@@ -134,12 +134,109 @@ test("declining asks for an optional reason; Cancel changes nothing", async () =
 });
 
 test("an answered quotation, in Portuguese, can't be answered again and has no PDF link without one", async () => {
-  const accepted = { ...QUOTATION, state: "accepted" as const, discount: euro(0) };
+  const accepted = {
+    ...QUOTATION,
+    state: "accepted" as const,
+    discount: euro(0),
+    facts: { ...QUOTATION.facts, acceptedAt: new Date("2027-01-04T10:00:00Z") },
+  };
   await act(async () =>
     render(view({ ...actions(), locale: "pt", pdfHref: undefined, quotation: Promise.resolve(accepted) })),
   );
   expect(screen.getByText("Aceite")).toBeTruthy();
-  expect(screen.getByText("Este orçamento já não pode ser respondido.")).toBeTruthy();
+  expect(screen.getByText("Aceitou este orçamento a 4 de janeiro de 2027.")).toBeTruthy();
   expect(screen.queryByRole("button")).toBeNull();
   expect(screen.queryByRole("link", { name: "Descarregar PDF" })).toBeNull();
+});
+
+test("a closed quotation says how it ended and on which day, in English and Portuguese", async () => {
+  const facts = { ...QUOTATION.facts, sentAt: new Date("2027-01-02T10:00:00Z") };
+  const cases = [
+    [
+      "en",
+      "accepted",
+      { acceptedAt: new Date("2027-01-04T10:00:00Z") },
+      "You accepted this quotation on 4 January 2027.",
+    ],
+    [
+      "pt",
+      "accepted",
+      { acceptedAt: new Date("2027-01-04T10:00:00Z") },
+      "Aceitou este orçamento a 4 de janeiro de 2027.",
+    ],
+    [
+      "en",
+      "declined",
+      { declinedAt: new Date("2027-01-05T10:00:00Z") },
+      "You declined this quotation on 5 January 2027.",
+    ],
+    [
+      "pt",
+      "declined",
+      { declinedAt: new Date("2027-01-05T10:00:00Z") },
+      "Recusou este orçamento a 5 de janeiro de 2027.",
+    ],
+    [
+      "en",
+      "withdrawn",
+      { withdrawnAt: new Date("2027-01-06T10:00:00Z") },
+      "This quotation was withdrawn on 6 January 2027.",
+    ],
+    [
+      "pt",
+      "withdrawn",
+      { withdrawnAt: new Date("2027-01-06T10:00:00Z") },
+      "Este orçamento foi retirado a 6 de janeiro de 2027.",
+    ],
+    ["en", "expired", { expiredAt: new Date("2027-02-01T00:00:00Z") }, "This quotation expired on 1 February 2027."],
+    [
+      "pt",
+      "expired",
+      { expiredAt: new Date("2027-02-01T00:00:00Z") },
+      "Este orçamento expirou a 1 de fevereiro de 2027.",
+    ],
+  ] as const;
+  for (const [locale, state, fact, sentence] of cases) {
+    const closed = { ...QUOTATION, state, facts: { ...facts, ...fact } };
+    await act(async () => render(view({ ...actions(), locale, quotation: Promise.resolve(closed) })));
+    expect(screen.getByText(sentence)).toBeTruthy();
+    cleanup();
+  }
+  // A fact sent as JSON (its ISO text) reads the same; one not known says only how it ended.
+  const json = { ...QUOTATION, state: "accepted", facts: { ...facts, acceptedAt: "2027-01-04T10:00:00.000Z" } };
+  await act(async () => render(view({ ...actions(), quotation: Promise.resolve(json as never) })));
+  expect(screen.getByText("You accepted this quotation on 4 January 2027.")).toBeTruthy();
+  cleanup();
+  const draft = { ...QUOTATION, state: "draft" as const };
+  await act(async () => render(view({ ...actions(), quotation: Promise.resolve(draft) })));
+  expect(screen.getByText("This quotation can no longer be answered.")).toBeTruthy();
+});
+
+test("accepted here, it says so with today's date", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-09T12:00:00Z") });
+  try {
+    await act(async () => render(view(actions())));
+    fireEvent.change(screen.getByLabelText("Your Full Name"), { target: { value: "Ana Silva" } });
+    fireEvent.click(screen.getByLabelText("I have read and accept the terms and conditions."));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Accept" })));
+    expect(screen.getByText("You accepted this quotation on 9 January 2027.")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("without terms of its own or a terms page, no terms link (never one to nowhere)", async () => {
+  await act(async () => render(view({ ...actions(), termsHref: undefined })));
+  expect(screen.queryByRole("link", { name: "Terms and Conditions" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Download PDF" })).toBeTruthy();
+});
+
+test("a refusal the application already put in words is shown as it is", async () => {
+  const given = actions();
+  given.onAccept.mockResolvedValueOnce({ reason: "Please confirm it's you first, then try again." } as never);
+  await act(async () => render(view(given)));
+  fireEvent.change(screen.getByLabelText("Your Full Name"), { target: { value: "Ana Silva" } });
+  fireEvent.click(screen.getByLabelText("I have read and accept the terms and conditions."));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Accept" })));
+  expect(screen.getByText("Please confirm it's you first, then try again.")).toBeTruthy();
 });
