@@ -14,8 +14,8 @@ export interface QuotationClientViewProperties {
   locale: WorkLocale;
   /** The quotation, on its way (`readQuotation`). */
   quotation: Promise<Quotation>;
-  /** Where the quotation's terms are read (opened in a new tab by the application's link). */
-  termsHref: string;
+  /** Where the quotation's terms are read (opened in a new tab by the application's link); without it, no link. */
+  termsHref?: string;
   /** Where its PDF is downloaded; without it, no download. */
   pdfHref?: string;
   /** Accepts the sent quotation (the `quotation-accept` operation, the proof from the trusted context). */

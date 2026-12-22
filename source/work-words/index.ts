@@ -132,6 +132,13 @@ export const WORK_WORDS = {
     reason: { en: "Reason (Optional)", pt: "Motivo (Opcional)" },
     declineConfirm: { en: "Decline", pt: "Recusar" },
     answered: { en: "This quotation can no longer be answered.", pt: "Este orçamento já não pode ser respondido." },
+    /** How a closed quotation ended, on its day (`{day}`). */
+    closedOn: {
+      accepted: { en: "You accepted this quotation on {day}.", pt: "Aceitou este orçamento a {day}." },
+      declined: { en: "You declined this quotation on {day}.", pt: "Recusou este orçamento a {day}." },
+      withdrawn: { en: "This quotation was withdrawn on {day}.", pt: "Este orçamento foi retirado a {day}." },
+      expired: { en: "This quotation expired on {day}.", pt: "Este orçamento expirou a {day}." },
+    },
   },
   approval: {
     approvals: { en: "Approvals", pt: "Aprovações" },
@@ -256,6 +263,34 @@ export const WORK_WORDS = {
       pt: "Esta aprovação não pode ser respondida agora.",
     },
     "approval-comment-invalid": { en: "Please say why, in a few words.", pt: "Diga porquê, em poucas palavras." },
+    "quotation-incomplete": {
+      en: "This quotation can't be accepted online yet: we are completing it. Please try again later or contact us.",
+      pt: "Este orçamento ainda não pode ser aceite online: estamos a completá-lo. Tente mais tarde ou contacte-nos.",
+    },
+    "quotation-missing": { en: "This quotation no longer exists.", pt: "Este orçamento já não existe." },
+    "quotation-not-draft": { en: "This quotation was already sent.", pt: "Este orçamento já foi enviado." },
+    "quotation-not-open": {
+      en: "This quotation is already answered or closed.",
+      pt: "Este orçamento já está respondido ou fechado.",
+    },
+    "quotation-not-expired": { en: "This quotation hasn't expired.", pt: "Este orçamento não expirou." },
+    "validity-invalid": {
+      en: "The days it stays valid must be a whole number from 0 to 3650.",
+      pt: "Os dias de validade têm de ser um número inteiro de 0 a 3650.",
+    },
+    "valid-until-invalid": {
+      en: "The new last day must be today or later.",
+      pt: "O novo último dia tem de ser hoje ou depois.",
+    },
+    "job-missing": { en: "This job no longer exists.", pt: "Este trabalho já não existe." },
+    "job-canceled": { en: "This job was canceled.", pt: "Este trabalho foi cancelado." },
+    "approval-missing": { en: "This approval no longer exists.", pt: "Esta aprovação já não existe." },
+    "approval-not-draft": { en: "This approval was already sent.", pt: "Esta aprovação já foi enviada." },
+    "approval-not-open": {
+      en: "This approval is already answered or closed.",
+      pt: "Esta aprovação já está respondida ou fechada.",
+    },
+    "change-order-missing": { en: "This change no longer exists.", pt: "Esta alteração já não existe." },
   },
 };
 
@@ -269,15 +304,21 @@ export function say(text: WorkText, locale: WorkLocale): string {
   return text[locale];
 }
 
+/** A refusal's machine reason (`task-blocked`), as against one an application already put in words. */
+const IDENTIFIER = /^[a-z0-9-]*$/;
+
 /**
- * The words of a refusal's reason (a work function's, or the application's own), or the generic "That didn't work".
+ * The words of a refusal's reason (a work function's), the reason itself when the application already put it in
+ * words (anything but a kebab-case identifier: a sentence), or else the generic "That didn't work".
  *
  * @example
  * explainWorkRefusal({ reason: "task-blocked" }, "en"); // "This task is waiting for something else."
+ * explainWorkRefusal({ reason: "Please sign in again." }, "en"); // "Please sign in again."
  */
 export function explainWorkRefusal({ reason }: { reason: string }, locale: WorkLocale): string {
   const known = (WORK_WORDS.refusal as Record<string, WorkText>)[reason];
-  return known ? known[locale] : WORK_WORDS.common.failed[locale];
+  if (known) return known[locale];
+  return IDENTIFIER.test(reason) ? WORK_WORDS.common.failed[locale] : reason;
 }
 
 /** The locale's language tag for numbers, money and dates. */

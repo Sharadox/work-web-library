@@ -22,7 +22,31 @@ import {
   writeRate,
 } from "@sharadox/work-web-library/work-words";
 import styles from "./index.module.scss";
+import type { Quotation } from "@sharadox/work-web-library/quotation-read/type";
 import type { QuotationState } from "@sharadox/work-web-library/quotation-state/type";
+import type { WorkLocale } from "@sharadox/work-web-library/work-words/type";
+
+/** The fact that closed a quotation in each closed state. */
+const CLOSING_FACTS = {
+  accepted: "acceptedAt",
+  declined: "declinedAt",
+  withdrawn: "withdrawnAt",
+  expired: "expiredAt",
+} as const;
+
+/**
+ * How a quotation that can't be answered ended, and on which day (the fact's UTC day; one just answered here, today),
+ * or that it can no longer be answered when it isn't closed.
+ */
+function writeClosed(state: QuotationState, facts: Quotation["facts"], locale: WorkLocale): string {
+  if (!Object.hasOwn(CLOSING_FACTS, state)) return say(WORK_WORDS.quotation.answered, locale);
+  const closed = state as keyof typeof CLOSING_FACTS;
+  const moment = new Date(facts[CLOSING_FACTS[closed]] ?? Date.now());
+  return say(WORK_WORDS.quotation.closedOn[closed], locale).replace(
+    "{day}",
+    writeDay(moment.toISOString().slice(0, 10), locale),
+  );
+}
 import type { QuotationClientViewProperties } from "@sharadox/work-web-library/quotation-client-view/type";
 
 /** The quotation once it is there, with its answer. */
@@ -106,9 +130,11 @@ function LoadedQuotation({
         <QuotationTotal locale={locale} totals={value} />
         <div className={styles.links}>
           {/* The terms and the PDF open beside the page, so what is typed in the answer stays. */}
-          <Link href={termsHref} target="_blank" rel="noopener noreferrer" className={styles.link}>
-            {say(WORK_WORDS.quotation.terms, locale)}
-          </Link>
+          {termsHref && (
+            <Link href={termsHref} target="_blank" rel="noopener noreferrer" className={styles.link}>
+              {say(WORK_WORDS.quotation.terms, locale)}
+            </Link>
+          )}
           {pdfHref && (
             <Link href={pdfHref} target="_blank" rel="noopener noreferrer" className={styles.link}>
               {say(WORK_WORDS.quotation.pdf, locale)}
@@ -158,7 +184,7 @@ function LoadedQuotation({
           </form>
         </Card>
       ) : (
-        pending === null && <p className={styles.soft}>{say(WORK_WORDS.quotation.answered, locale)}</p>
+        pending === null && <p className={styles.soft}>{writeClosed(state, value.facts, locale)}</p>
       )}
       <Dialog
         open={declining}
@@ -196,9 +222,11 @@ function LoadedQuotation({
 /**
  * The client's view of a quotation: its number, state and last valid day; its lines (description with each discount,
  * quantity, unit price, VAT rate, net) in a table that scrolls on its own on narrow screens; the totals with VAT per
- * rate; links to the terms and the PDF (opened beside the page); and, while it is sent, the answer: Accept, once the
- * full name is typed and the terms ticked (with the early start choice), or Decline with an optional reason. The
- * answer shows at once and goes back when refused. While on its way, its card with a skeleton.
+ * rate; links to the terms and the PDF (opened beside the page; each only when given); and, while it is sent, the
+ * answer: Accept, once the full name is typed and the terms ticked (with the early start choice), or Decline with an
+ * optional reason. The answer shows at once, with a notification, and goes back when refused (the refusal in words).
+ * Once closed, how it ended and on which day ("You accepted this quotation on 4 January 2027."). While on its way,
+ * its card with a skeleton.
  *
  * @example
  * <QuotationClientView locale="pt" quotation={readQuotation(…)} termsHref="/pt/termos" onAccept={accept} onDecline={decline} />

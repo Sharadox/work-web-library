@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/work-web-library`, newest first.
 
+## 0.1.4
+
+The client's quotation shows how it ended and on which day, links its terms only when there are some, and shows a refusal's real words (every quotation and approval refusal now has words; a reason the application already put in words shows as it is).
+
 ## 0.1.3
 
 interface-web-library 0.5.3: one copy.

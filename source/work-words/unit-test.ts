@@ -1,3 +1,6 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import {
   explainWorkRefusal,
@@ -28,9 +31,32 @@ test("every word is in English and Portuguese, labels in Title Case", () => {
   expect(say(WORK_WORDS.feed.start, "pt")).toBe("Começar");
 });
 
-test("explains refusals, the unknown ones generically", () => {
+test("explains refusals, the unknown ones generically, and one already in words as it is", () => {
   expect(explainWorkRefusal({ reason: "task-blocked" }, "en")).toBe("This task is waiting for something else.");
   expect(explainWorkRefusal({ reason: "anything-else" }, "pt")).toBe("Não resultou. Tente novamente.");
+  expect(explainWorkRefusal({ reason: "Confirme primeiro que é você." }, "pt")).toBe("Confirme primeiro que é você.");
+});
+
+test("every refusal of sending and answering quotations and approvals has its words", () => {
+  const folder = fileURLToPath(new URL("..", import.meta.url));
+  const reasons = new Set<string>([
+    // The state machines' refusals (quotation-state, approval-state).
+    "quotation-not-draft",
+    "quotation-not-sent",
+    "quotation-not-open",
+    "quotation-not-expired",
+    "approval-not-draft",
+    "approval-not-sent",
+    "approval-not-open",
+  ]);
+  for (const entry of readdirSync(folder))
+    if (/^(quotation|approval)-/.test(entry) && existsSync(join(folder, entry, "index.ts")))
+      for (const match of readFileSync(join(folder, entry, "index.ts"), "utf8").matchAll(
+        /new WorkRefusal\(\s*"([a-z0-9-]+)"/g,
+      ))
+        reasons.add(match[1]!);
+  expect(reasons.has("quotation-incomplete")).toBe(true);
+  expect([...reasons].filter((reason) => !Object.hasOwn(WORK_WORDS.refusal, reason)).sort()).toEqual([]);
 });
 
 test("writes money, days, quantities and rates the locale's way", () => {
