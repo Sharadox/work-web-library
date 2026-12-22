@@ -86,8 +86,20 @@ function ChangeOrderDetail({ locale, changeOrder }: { locale: WorkLocale; change
 }
 
 /** The approvals once they are there, with their answers shown at once. */
-function LoadedApprovals({ locale, approvals, onApprove, onReject, onSend, onWithdraw }: ApprovalViewProperties) {
-  const list = use(approvals);
+function LoadedApprovals({
+  locale,
+  approvals,
+  audience = "staff",
+  onApprove,
+  onReject,
+  onSend,
+  onWithdraw,
+}: ApprovalViewProperties) {
+  const client = audience === "client";
+  // The client never sees what isn't asked of them yet, nor what was taken back.
+  const list = use(approvals).filter(
+    ({ approval }) => !client || (approval.state !== "draft" && approval.state !== "withdrawn"),
+  );
   const run = useScreenAction(
     useMemo(
       () => ({
@@ -119,7 +131,10 @@ function LoadedApprovals({ locale, approvals, onApprove, onReject, onSend, onWit
     return (
       <EmptyState
         title={say(WORK_WORDS.approval.noApprovals, locale)}
-        description={say(WORK_WORDS.approval.noApprovalsText, locale)}
+        description={say(
+          client ? WORK_WORDS.approval.noApprovalsClientText : WORK_WORDS.approval.noApprovalsText,
+          locale,
+        )}
       />
     );
   const saving = say(WORK_WORDS.common.saving, locale);
@@ -187,7 +202,10 @@ function LoadedApprovals({ locale, approvals, onApprove, onReject, onSend, onWit
                 <div className={styles.badges}>
                   <StatusBadge tone="neutral">{say(WORK_WORDS.approval.kind[approval.kind], locale)}</StatusBadge>
                   <StatusBadge tone={STATE_TONES.approval[state]}>
-                    {say(WORK_WORDS.approvalState[state], locale)}
+                    {say(
+                      client && state === "sent" ? WORK_WORDS.approval.waitingForYou : WORK_WORDS.approvalState[state],
+                      locale,
+                    )}
                   </StatusBadge>
                 </div>
                 {approval.description && <p className={styles.text}>{approval.description}</p>}
@@ -237,7 +255,8 @@ function LoadedApprovals({ locale, approvals, onApprove, onReject, onSend, onWit
  * A job's approvals (materials, samples, designs and change orders): each one's title, kind, state and description;
  * a change order's added, removed and repriced items with the job's total before, after and the difference (or "Not
  * yet known" while an item has no price); and the actions given: the client's Approve and Reject (asking why), the
- * staff's Send to Client and Withdraw. Each answer shows at once and goes back when refused. While on its way, the
+ * staff's Send to Client and Withdraw. For the client (`audience="client"`), never a draft nor a withdrawn one, and
+ * what waits is waiting for their answer. Each answer shows at once and goes back when refused. While on its way, the
  * heading with a skeleton.
  *
  * @example

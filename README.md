@@ -651,12 +651,14 @@ from one module.
   refusal's words, else "That didn't work"), `writeMoney(money, locale)`, `writeDay("yyyy-mm-dd", locale)`,
   `writeQuantity(quantity, unit, locale)`, `writeRate(basisPoints, locale)`, `localeTag(locale)` (`en-GB`, `pt-PT`),
   `STATE_TONES` (each state's badge tone). Types `WorkLocale`, `WorkText`.
-- **`feed-view`** `<FeedView locale feed names timer? jobHref? onStart onFinish onHold onResume onPutFirst
-onTimerStart? onTimerStop? />`: a person's feed (`readFeed`): Now, Next (with what each task waits for), On Hold,
-  Assigned to Others (no buttons), in the feed's order; each task's type name (`names.taskTypes`), item
-  (`names.items`), state, urgency, due day and job number (a link when `jobHref` is given); Start, Finish, Resume,
-  and in "More" Put First (to the top at once) and Put on Hold (asking why); the timer bar with the running task
-  (`time-entry-running-read`) and Stop Timer, and Start Timer on a started task.
+- **`feed-view`** `<FeedView locale feed names timer? jobHref? renderMaterials? onStart onFinish onHold onResume
+onPutFirst? onTimerStart? onTimerStop? />`: a person's feed (`readFeed`): Now, Next (with what each task waits for), On
+  Hold, Assigned to Others (no buttons), in the feed's order, each section with an id for a side menu (`now`, `next`,
+  `on-hold`, `assigned-to-others`); each task's type name (`names.taskTypes`), item (`names.items`), state, urgency,
+  due day and job number (a link when `jobHref` is given), and its materials as the page draws them
+  (`renderMaterials(task)`); Start, Finish, Resume, and in "More" Put First (to the top at once; only with
+  `onPutFirst`) and Put on Hold (asking why); the timer bar with the running task (`time-entry-running-read`) and Stop
+  Timer, and Start Timer on a started task.
 - **`job-view`** `<JobView locale job items tasks taskTypes audience? />`: a job's page: number, title, state, start,
   deadline and estimated finish, the share of tasks done; each item with its quantity, state (`readItemState`) and,
   for the staff, its tasks with their states and the tasks they wait for, then the job's own tasks;
@@ -673,10 +675,11 @@ onItemRemove onPriceSet onDiscountAdd onDiscountRemove onSend />`: the staff's q
   answer typed stays); while sent, Accept once the full name is typed and the terms ticked (with the early start
   choice: `onAccept({ typedName, earlyStart })`, the proof coming from the trusted context), or Decline with an
   optional reason (`onDecline(reason | null)`).
-- **`approval-view`** `<ApprovalView locale approvals onApprove? onReject? onSend? onWithdraw? />`: a job's approvals
+- **`approval-view`** `<ApprovalView locale approvals audience? onApprove? onReject? onSend? onWithdraw? />`: a job's approvals
   (`{ approval, changeOrder }`): title, kind, state, description; a change order's added, removed and repriced items
   and the job's total before, after and the difference ("Not yet known" while null); the client's Approve and Reject
   (asking why), the staff's Send to Client and Withdraw, each shown only when given and allowed by the state.
+  `audience="client"` never shows a draft nor a withdrawn one, and what waits reads "Waiting for Your Answer".
 - **`quotation-total`** `<QuotationTotal locale totals />`: the subtotal, discounts, net, VAT per rate on its base and
   total of a quotation or a job's totals, used by the editor and the client's view.
 

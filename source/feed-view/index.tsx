@@ -22,6 +22,14 @@ import type { TimeEntry } from "@sharadox/work-web-library/time-entry/type";
 const SECTIONS = ["now", "next", "onHold", "assignedToOthers"] as const;
 type Section = (typeof SECTIONS)[number];
 
+/** Each section's id, for a side menu to glide to. */
+const SECTION_IDS: Record<Section, string> = {
+  now: "now",
+  next: "next",
+  onHold: "on-hold",
+  assignedToOthers: "assigned-to-others",
+};
+
 /** A task's state as shown, after the person's changes: "finished" leaves the feed. */
 type Shown = OpenTaskState | "finished";
 
@@ -42,7 +50,7 @@ function FeedSkeleton({ locale }: Pick<FeedViewProperties, "locale">) {
   return (
     <div className={styles.feed}>
       {SECTIONS.map((section) => (
-        <section key={section} className={styles.section}>
+        <section key={section} id={SECTION_IDS[section]} className={styles.section}>
           <h2 className={styles.heading}>{say(WORK_WORDS.feed[section], locale)}</h2>
           <Skeleton label={say(WORK_WORDS.common.loading, locale)} shape="cards" rows={2} />
         </section>
@@ -52,7 +60,7 @@ function FeedSkeleton({ locale }: Pick<FeedViewProperties, "locale">) {
 }
 
 /** The feed once it is there, with the person's changes shown at once. */
-function LoadedFeed({ locale, feed, names, timer, jobHref, ...actions }: FeedViewProperties) {
+function LoadedFeed({ locale, feed, names, timer, jobHref, renderMaterials, ...actions }: FeedViewProperties) {
   const given: Feed = use(feed);
   const running = use(timer ?? NO_TIMER);
   const words = useMemo(
@@ -175,21 +183,25 @@ function LoadedFeed({ locale, feed, names, timer, jobHref, ...actions }: FeedVie
             key="more"
             label={say(WORK_WORDS.feed.more, locale)}
             items={[
-              {
-                key: "first",
-                label: say(WORK_WORDS.feed.putFirst, locale),
-                onSelect: () =>
-                  change(
-                    `${id}:first`,
-                    () => {
-                      const before = first;
-                      setFirst(id);
-                      return () => setFirst(before);
+              ...(actions.onPutFirst
+                ? [
+                    {
+                      key: "first",
+                      label: say(WORK_WORDS.feed.putFirst, locale),
+                      onSelect: () =>
+                        change(
+                          `${id}:first`,
+                          () => {
+                            const before = first;
+                            setFirst(id);
+                            return () => setFirst(before);
+                          },
+                          () => actions.onPutFirst!(id),
+                          say(WORK_WORDS.feed.putFirstDone, locale),
+                        ),
                     },
-                    () => actions.onPutFirst(id),
-                    say(WORK_WORDS.feed.putFirstDone, locale),
-                  ),
-              },
+                  ]
+                : []),
               {
                 key: "hold",
                 label: say(WORK_WORDS.feed.hold, locale),
@@ -236,6 +248,7 @@ function LoadedFeed({ locale, feed, names, timer, jobHref, ...actions }: FeedVie
                 {[...new Set(entry.blockers.map(({ kind }) => say(WORK_WORDS.blocker[kind], locale)))].join(", ")}
               </span>
             )}
+            {renderMaterials?.(task)}
           </div>
         </Card>
       </article>
@@ -278,7 +291,7 @@ function LoadedFeed({ locale, feed, names, timer, jobHref, ...actions }: FeedVie
         />
       ) : (
         SECTIONS.filter((section) => placed[section].length > 0).map((section) => (
-          <section key={section} className={styles.section}>
+          <section key={section} id={SECTION_IDS[section]} className={styles.section}>
             <h2 className={styles.heading}>{say(WORK_WORDS.feed[section], locale)}</h2>
             <div className={styles.list}>{placed[section].map((entry) => card(entry, section))}</div>
           </section>
@@ -323,8 +336,10 @@ function LoadedFeed({ locale, feed, names, timer, jobHref, ...actions }: FeedVie
 /**
  * A person's feed of tasks (the role feed): Now (started, then ready), Next (blocked, with what each waits for, and
  * scheduled soon), On Hold and Assigned to Others, in the feed's priority order; each task's state, item, job and due
- * day; Start, Finish, Resume, and in its "More" menu Put First (to the top at once) and Put on Hold (asking why); and
- * the timer bar with the running task and Stop Timer (Start Timer on a started task). Every change shows at once with
+ * day, and its materials as the page draws them (`renderMaterials`); Start, Finish, Resume, and in its "More" menu Put
+ * First (to the top at once; only with `onPutFirst`) and Put on Hold (asking why); and the timer bar with the running
+ * task and Stop Timer (Start Timer on a started task). Each section has an id for a side menu (`now`, `next`,
+ * `on-hold`, `assigned-to-others`). Every change shows at once with
  * a loader on its button, a notification once answered, and goes back when refused. While the feed is on its way, its
  * sections with skeletons.
  *

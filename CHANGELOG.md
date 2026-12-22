@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/work-web-library`, newest first.
 
+## 0.1.2
+
+FeedView: each section has an id for a side menu (now, next, on-hold, assigned-to-others), renderMaterials draws a task's materials under its details, and onPutFirst is optional (no Put First without it). ApprovalView takes audience="client": no drafts nor withdrawn approvals, and what waits reads Waiting for Your Answer. Moves to interface-web-library 0.5.2-development.50 and money-web-library 0.1.2-development.11, the one interface build every site shares.
+
 ## 0.1.1
 
 Pins the platform's shared development builds: interface-web-library 0.5.0-development.43 and money-web-library 0.1.1-development.7, so every platform library gets one copy of each.
