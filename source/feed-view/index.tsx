@@ -6,10 +6,12 @@ import { Button } from "@sharadox/interface-web-library/button";
 import { Card } from "@sharadox/interface-web-library/card";
 import { Dialog } from "@sharadox/interface-web-library/dialog";
 import { EmptyState } from "@sharadox/interface-web-library/empty-state";
+import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
 import { Skeleton } from "@sharadox/interface-web-library/skeleton";
 import { StatusBadge } from "@sharadox/interface-web-library/status-badge";
 import { TextArea } from "@sharadox/interface-web-library/text-area";
 import { useScreenAction } from "@sharadox/interface-web-library/screen-action";
+import { NOTE_MAXIMUM_LENGTH } from "@sharadox/work-web-library/work";
 import { explainWorkRefusal, say, STATE_TONES, WORK_WORDS, writeDay } from "@sharadox/work-web-library/work-words";
 import styles from "./index.module.scss";
 import type { ScreenAnswer } from "@sharadox/interface-web-library/screen-action/type";
@@ -78,6 +80,8 @@ function LoadedFeed({ locale, feed, names, timer, jobHref, renderMaterials, ...a
   const [timing, setTiming] = useState<Pick<TimeEntry, "taskId"> | null>(running);
   const [holding, setHolding] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const [noting, setNoting] = useState<string | null>(null);
+  const [note, setNote] = useState("");
 
   /** Shows a change at once, runs it, and takes it back when refused. */
   const change = async (key: string, show: () => () => void, action: () => Promise<ScreenAnswer>, done: string) => {
@@ -202,6 +206,18 @@ function LoadedFeed({ locale, feed, names, timer, jobHref, renderMaterials, ...a
                     },
                   ]
                 : []),
+              ...(actions.onNoteAdd
+                ? [
+                    {
+                      key: "note",
+                      label: say(WORK_WORDS.feed.noteAdd, locale),
+                      onSelect: () => {
+                        setNote("");
+                        setNoting(id);
+                      },
+                    },
+                  ]
+                : []),
               {
                 key: "hold",
                 label: say(WORK_WORDS.feed.hold, locale),
@@ -228,6 +244,7 @@ function LoadedFeed({ locale, feed, names, timer, jobHref, renderMaterials, ...a
               <StatusBadge tone={STATE_TONES.task[task.state]}>
                 {say(WORK_WORDS.taskState[task.state], locale)}
               </StatusBadge>
+              {pending === `${id}:note` && <PendingMark label={say(WORK_WORDS.common.saving, locale)} />}
               {entry.urgent && <StatusBadge tone="danger">{say(WORK_WORDS.feed.urgent, locale)}</StatusBadge>}
               {entry.deadline && (
                 <span className={styles.detail}>
@@ -329,6 +346,44 @@ function LoadedFeed({ locale, feed, names, timer, jobHref, renderMaterials, ...a
           </div>
         </form>
       </Dialog>
+      <Dialog
+        open={noting !== null}
+        onClose={() => setNoting(null)}
+        title={say(WORK_WORDS.feed.noteAdd, locale)}
+        closeLabel={say(WORK_WORDS.common.close, locale)}
+      >
+        <form
+          className={styles.form}
+          onSubmit={(event) => {
+            event.preventDefault();
+            const id = noting!;
+            // The field is required; a note of spaces alone is the server's to refuse (`note-invalid`).
+            const text = note.trim();
+            setNoting(null);
+            void change(
+              `${id}:note`,
+              // The note isn't drawn on the feed: the form closes at once, and opens again, text kept, when refused.
+              () => () => setNoting(id),
+              () => actions.onNoteAdd!(id, text),
+              say(WORK_WORDS.feed.noteAdded, locale),
+            );
+          }}
+        >
+          <TextArea
+            label={say(WORK_WORDS.feed.note, locale)}
+            value={note}
+            required
+            maxLength={NOTE_MAXIMUM_LENGTH}
+            onChange={(event) => setNote(event.target.value)}
+          />
+          <div className={styles.actions}>
+            <Button type="button" look="secondary" onClick={() => setNoting(null)}>
+              {say(WORK_WORDS.common.cancel, locale)}
+            </Button>
+            <Button type="submit">{say(WORK_WORDS.common.save, locale)}</Button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }
@@ -337,7 +392,8 @@ function LoadedFeed({ locale, feed, names, timer, jobHref, renderMaterials, ...a
  * A person's feed of tasks (the role feed): Now (started, then ready), Next (blocked, with what each waits for, and
  * scheduled soon), On Hold and Assigned to Others, in the feed's priority order; each task's state, item, job and due
  * day, and its materials as the page draws them (`renderMaterials`); Start, Finish, Resume, and in its "More" menu Put
- * First (to the top at once; only with `onPutFirst`) and Put on Hold (asking why); and the timer bar with the running
+ * First (to the top at once; only with `onPutFirst`), Add Note (asking for the note, with a loader on the card while it
+ * saves and the form back, text kept, when refused; only with `onNoteAdd`) and Put on Hold (asking why); and the timer bar with the running
  * task and Stop Timer (Start Timer on a started task). Each section has an id for a side menu (`now`, `next`,
  * `on-hold`, `assigned-to-others`). Every change shows at once with
  * a loader on its button, a notification once answered, and goes back when refused. While the feed is on its way, its

@@ -54,6 +54,9 @@ export const WORK_WORDS = {
     due: { en: "Due", pt: "Prazo" },
     waitsFor: { en: "Waits For", pt: "Espera por" },
     more: { en: "More", pt: "Mais" },
+    noteAdd: { en: "Add Note", pt: "Adicionar Nota" },
+    note: { en: "Note", pt: "Nota" },
+    noteAdded: { en: "Note added.", pt: "Nota adicionada." },
   },
   timer: {
     label: { en: "Timer", pt: "Cronómetro" },
@@ -242,6 +245,10 @@ export const WORK_WORDS = {
     "task-canceled": { en: "This task was canceled.", pt: "Esta tarefa foi cancelada." },
     "task-not-on-hold": { en: "This task isn't on hold.", pt: "Esta tarefa não está em espera." },
     "task-missing": { en: "This task no longer exists.", pt: "Esta tarefa já não existe." },
+    "note-invalid": {
+      en: "Write the note, up to 10,000 characters.",
+      pt: "Escreva a nota, até 10 000 caracteres.",
+    },
     "reason-invalid": { en: "Please say why, in a few words.", pt: "Diga porquê, em poucas palavras." },
     "time-entry-running": { en: "A timer is already running.", pt: "Já há um cronómetro a contar." },
     "time-entry-not-running": { en: "No timer is running.", pt: "Nenhum cronómetro está a contar." },
