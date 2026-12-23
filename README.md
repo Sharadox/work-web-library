@@ -520,13 +520,19 @@ taskTypeId, position?, note? })` → task id (after the last of its item's or jo
   items' order, then the job's; whole, not paged). Refusals: `task-target-invalid`, `job-missing`, `item-missing`.
 - **`task-summary-read`** `readTaskSummaries(database, taskIds, options)` → `TaskSummary[]` in the order given.
 - **`task-note-add`** `addTaskNote(database, { taskId, text })` → note id. Refusals: `note-invalid`, `task-missing`.
-- **`task-start`** `startTask(database, { taskId }, options)`; **`task-finish`** `finishTask(…)` → `{ jobDelivered }`
-  (from ready it writes `task_started` too); **`task-hold`** `holdTask(database, { taskId, reason }, options)`;
-  **`task-resume`** `resumeTask(…)`; **`task-reopen`** `reopenTask(database, { taskId, reason }, options)` (deletes
+- **`task-start`** `startTask(database, { taskId, accountId? }, options)` (given the caller's Account, also starts
+  their timer: `startTaskTimer`); **`task-finish`** `finishTask(…)` → `{ jobDelivered }`
+  (from ready it writes `task_started` too); **`task-hold`** `holdTask(database, { taskId, reason }, options)` (stops
+  the timers running on it); **`task-resume`** `resumeTask(database, { taskId, accountId? }, options)` (a started task
+  gets the caller's timer again); **`task-reopen`** `reopenTask(database, { taskId, reason }, options)` (deletes
   `task_finished` and writes `task_reopened` in one transaction; a delivered job stays delivered); **`task-cancel`**
   `cancelTask(…)` → `{ jobDelivered }` (deletes a hold). Refusals: `task-missing`, `reason-invalid`, and
   `checkTaskTransition`'s (`task-blocked`, `task-scheduled`, `task-started`, `task-on-hold`, `task-finished`,
   `task-canceled`, `task-not-on-hold`, `task-not-finished`).
+- **`task-timer-start`** `startTaskTimer(transaction, { taskId, accountId }, options)`: inside a start or resume, a
+  running time entry on the task for the staff member linked to the Account (their timer on another task stops; none
+  without a linked staff member), so the Time per Person and profit reports count the work. The `task-start` and
+  `task-resume` operations pass the caller's Account from the trusted context.
 - **`job-complete-deliver`** `deliverCompleteJob(database, jobId)` → whether it wrote `job_delivered`: an accepted job,
   neither canceled nor delivered, whose job-level tasks (canceled aside) are all finished, or, with none, whose active
   items (at least one) are all done. Finishing and canceling call it in their transaction.

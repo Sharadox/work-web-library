@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/work-web-library`, newest first.
 
+## 0.1.6
+
+Starting or resuming a task starts the caller's timer (a time entry for the staff member linked to their Account), and holding a task stops its timers, so the Time per Person and profit reports count the work.
+
 ## 0.1.5
 
 The Add Item dialog's fields take its full width, and the quotation's Download PDF and Terms links no longer prefetch their files (the prefetch was refused by CORS).

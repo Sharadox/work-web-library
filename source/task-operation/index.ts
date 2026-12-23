@@ -186,11 +186,12 @@ export function createTaskOperations(options: TaskOperationOptions) {
     "task-start": declareOperation({
       name: "task-start",
       way: "write",
-      description: "Starts a ready task.",
+      description:
+        "Starts a ready task, and the caller's timer on it (when a staff member is linked to their Account; a timer running on another task stops), so the time reports count the work.",
       input: taskInput,
       output: none,
-      run: async (database, input) => {
-        await startTask(database, input, options);
+      run: async (database, input, context) => {
+        await startTask(database, { ...input, accountId: context.accountId }, options);
         return null;
       },
     }),
@@ -205,7 +206,8 @@ export function createTaskOperations(options: TaskOperationOptions) {
     "task-hold": declareOperation({
       name: "task-hold",
       way: "write",
-      description: "Puts a ready, started, scheduled or blocked task on hold, with the reason.",
+      description:
+        "Puts a ready, started, scheduled or blocked task on hold, with the reason; the timers running on it stop.",
       input: z.object({ taskId: id, reason: text(REASON_MAXIMUM_LENGTH) }),
       output: none,
       run: async (database, input) => {
@@ -216,11 +218,11 @@ export function createTaskOperations(options: TaskOperationOptions) {
     "task-resume": declareOperation({
       name: "task-resume",
       way: "write",
-      description: "Resumes a task on hold.",
+      description: "Resumes a task on hold; a task that had been started gets the caller's timer again.",
       input: taskInput,
       output: none,
-      run: async (database, input) => {
-        await resumeTask(database, input, options);
+      run: async (database, input, context) => {
+        await resumeTask(database, { ...input, accountId: context.accountId }, options);
         return null;
       },
     }),
