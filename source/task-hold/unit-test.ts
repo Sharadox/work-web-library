@@ -1,5 +1,7 @@
 import { holdTask } from "@sharadox/work-web-library/task-hold";
 import { resumeTask } from "@sharadox/work-web-library/task-resume";
+import { startTask } from "@sharadox/work-web-library/task-start";
+import { listTimeEntries } from "@sharadox/work-web-library/time-entry-list";
 import { readTaskStates } from "@sharadox/work-web-library/task-state-read";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createTestWorkDatabase } from "@sharadox/work-web-library/test-work-database";
@@ -33,4 +35,32 @@ test("holds an open task with its reason, and refuses one on hold or without a r
   await expect(holdTask(database, { taskId: MISSING, reason: "Again." }, OPTIONS)).rejects.toThrow("task-missing");
   await resumeTask(database, { taskId: sewingId }, OPTIONS);
   expect((await readTaskStates(database, [sewingId], OPTIONS)).get(sewingId)!.state).toBe("blocked");
+});
+
+test("holding a started task stops its timers; resuming it starts the resumer's again", async () => {
+  const { database } = memory;
+  const { cuttingId, sewingId } = await createTestSofaJob(database, configuration);
+  const accountId = await memory.createAccount();
+  const { id: staffMemberId } = await database
+    .insertInto("staff_member")
+    .values({ name: "Vera" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await database
+    .insertInto("staff_member_account")
+    .values({ staff_member_id: staffMemberId, account_id: accountId })
+    .execute();
+  await startTask(database, { taskId: cuttingId, accountId }, OPTIONS);
+  await holdTask(database, { taskId: cuttingId, reason: "Lunch." }, OPTIONS);
+  expect(await listTimeEntries(database, { taskId: cuttingId }, OPTIONS)).toMatchObject([{ running: false }]);
+  await resumeTask(database, { taskId: cuttingId, accountId }, OPTIONS);
+  const entries = await listTimeEntries(database, { taskId: cuttingId }, OPTIONS);
+  expect(entries.map((entry) => [entry.staffMemberId, entry.running]).sort()).toEqual([
+    [staffMemberId, false],
+    [staffMemberId, true],
+  ]);
+  // A task never started isn't timed when it is resumed.
+  await holdTask(database, { taskId: sewingId, reason: "Fabric late." }, OPTIONS);
+  await resumeTask(database, { taskId: sewingId, accountId }, OPTIONS);
+  expect(await listTimeEntries(database, { taskId: sewingId }, OPTIONS)).toEqual([]);
 });

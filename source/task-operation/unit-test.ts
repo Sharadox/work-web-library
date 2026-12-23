@@ -116,3 +116,30 @@ test("runs a task's life through the operations", async () => {
   expect(estimate.jobs.map((job) => job.jobId)).toContain(jobId);
   expect(estimate.tasks.length).toBeGreaterThan(0);
 });
+
+test("task-start and task-resume time the caller, from the trusted context", async () => {
+  const { cuttingId } = await createTestSofaJob(memory.database, configuration);
+  const accountId = await memory.createAccount();
+  const { id: staffMemberId } = await memory.database
+    .insertInto("staff_member")
+    .values({ name: "Vera" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await memory.database
+    .insertInto("staff_member_account")
+    .values({ staff_member_id: staffMemberId, account_id: accountId })
+    .execute();
+  const caller = createOperationContext({ accountId });
+  const running = () =>
+    memory.database
+      .selectFrom("time_entry_running")
+      .select("time_entry_id")
+      .where("staff_member_id", "=", staffMemberId)
+      .execute();
+  expect(await call("task-start", { taskId: cuttingId }, caller)).toBeNull();
+  expect(await running()).toHaveLength(1);
+  expect(await call("task-hold", { taskId: cuttingId, reason: "Lunch." }, caller)).toBeNull();
+  expect(await running()).toHaveLength(0);
+  expect(await call("task-resume", { taskId: cuttingId }, caller)).toBeNull();
+  expect(await running()).toHaveLength(1);
+});
