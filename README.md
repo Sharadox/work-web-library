@@ -279,8 +279,19 @@ minutes, cost, uncostedMinutes }`, by name): each entry at the hourly cost effec
 uncostedMinutes }`): the time on the job's tasks whose task type has `task_type_labor`, for Profit per Job. Refusal:
   `job-missing`.
 - **`time-by-person-read`** `readTimeByPerson(database, { from, to }, options)` → `TimeReport` (each person's
-  minutes, `laborMinutes`, cost and `uncostedMinutes`, and the totals; an entry counts whole on the day it starts).
-  Refusals: `date-invalid`, `date-range-invalid`.
+  minutes, `laborMinutes`, `cost`, `laborCost` and `uncostedMinutes`, and the totals; an entry counts whole on the day
+  it starts). Refusals: `date-invalid`, `date-range-invalid`.
+
+**The one rule for time and its cost**, in every report (Time per Person, Profit per Job's labor, a job's labor):
+
+- **Minutes** are the sum of the time entries' minutes (a running one up to now); **labor minutes** the part on
+  tasks whose task type counts as labor (`task_type_labor`; the time spent ordering materials, for example, isn't).
+- **Cost** is each entry's minutes × the hourly cost effective on the entry's day, summed exactly per person and
+  divided by 60 once, rounded once (half up) per person (`costTime`); minutes on a day before any hourly cost count in
+  `uncostedMinutes` and add nothing.
+- Time per Person's `cost` is what every minute cost; its `laborCost` is the labor minutes' cost by the same rule, the
+  labor Profit per Job counts (`readJobLabor` runs the same `costTime` on the job's labor entries). A person with time
+  only on tasks that aren't labor has a cost but no labor minutes and no labor cost.
 - **`time-operation`** `createTimeOperations(options)` → `time-entry-start` (create), `time-entry-stop` (write),
   `time-entry-create` (create), `time-entry-update` (write), `time-entry-delete` (delete), `time-entry-list` (read; at
   least one filter), `time-entry-running-read` (read: the caller's own timer bar, the Account from the trusted context), `staff-list`, `staff-read` (with its hourly costs) (read), `staff-create`, `staff-update`,

@@ -24,6 +24,8 @@ export interface JobLabor {
 export interface TimeReportLine extends TimeCostLine {
   /** The part of `minutes` on tasks whose task type counts as labor. */
   laborMinutes: number;
+  /** What `laborMinutes` cost, by the same rule as `cost` (what Profit per Job's labor counts). */
+  laborCost: Money;
 }
 
 /** The Time per Person report: every entry starting on the days from `from` to `to`, per staff member and in total. */
@@ -34,5 +36,6 @@ export interface TimeReport {
   minutes: number;
   laborMinutes: number;
   cost: Money;
+  laborCost: Money;
   uncostedMinutes: number;
 }
