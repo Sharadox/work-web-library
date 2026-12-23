@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/work-web-library`, newest first.
 
+## 0.1.5
+
+The Add Item dialog's fields take its full width, and the quotation's Download PDF and Terms links no longer prefetch their files (the prefetch was refused by CORS).
+
 ## 0.1.4
 
 The client's quotation shows how it ended and on which day, links its terms only when there are some, and shows a refusal's real words (every quotation and approval refusal now has words; a reason the application already put in words shows as it is).

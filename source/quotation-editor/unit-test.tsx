@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { compileString } from "sass";
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { QuotationEditor } from "@sharadox/work-web-library/quotation-editor";
@@ -147,6 +150,24 @@ test("adds an item and a discount from their forms", async () => {
   fireEvent.change(fixed.getByLabelText("Amount"), { target: { value: "5" } });
   await act(async () => fireEvent.click(fixed.getByRole("button", { name: "Add" })));
   expect(given.onDiscountAdd).toHaveBeenLastCalledWith({ description: "Round", amount: 500 });
+});
+
+test("the Add Item form's fields take the dialog's full width", async () => {
+  await act(async () => render(editor(actions())));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add Item" })));
+  const form = screen.getByRole("dialog", { name: "Add Item" }).querySelector("form")!;
+  expect(form.className).toContain("form");
+  const css = compileString(readFileSync(resolve("source/quotation-editor/index.module.scss"), "utf8"), {
+    loadPaths: [resolve("source")],
+    style: "expanded",
+  }).css;
+  const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, selector]) =>
+    selector!.split(",").some((part) => part.trim() === ".form"),
+  );
+  const alignment = rules.flatMap(([, , body]) =>
+    [...body!.matchAll(/align-items: ([^;]+);/g)].map((match) => match[1]),
+  );
+  expect(alignment.at(-1)).toBe("stretch");
 });
 
 test("an incomplete form isn't sent, and Cancel closes it", async () => {

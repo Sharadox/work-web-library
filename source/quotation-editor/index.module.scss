@@ -30,7 +30,9 @@
   min-width: 0;
   text-align: start;
 }
+// A form's fields take its dialog's full width.
 .form {
+  align-items: stretch;
   gap: 16px;
 }
 .name {
