@@ -6,6 +6,18 @@ import { QuotationClientView } from "@sharadox/work-web-library/quotation-client
 import type { QuotationClientViewProperties } from "@sharadox/work-web-library/quotation-client-view/type";
 import type { Quotation, QuotationLine } from "@sharadox/work-web-library/quotation-read/type";
 
+// next/link prefetches what it links to; the prefetch setting each link was given is kept to be checked.
+const linkPrefetch = vi.hoisted(() => new Map<string, unknown>());
+vi.mock("next/link", async (importOriginal) => {
+  const { default: Link } = await importOriginal<typeof import("next/link")>();
+  return {
+    default: (properties: Parameters<typeof Link>[0]) => {
+      linkPrefetch.set(String(properties.href), properties.prefetch);
+      return <Link {...properties} />;
+    },
+  };
+});
+
 afterEach(cleanup);
 
 const euro = (amount: number) => ({ amount, currency: "EUR" });
@@ -83,6 +95,13 @@ test("shows the lines, their discounts, the VAT, the totals, the validity, the t
   expect(screen.getByText("Total").nextSibling!.textContent).toBe("€233.70");
   expect(screen.getByRole("link", { name: "Terms and Conditions" }).getAttribute("href")).toBe("/en/terms/2027");
   expect(screen.getByRole("link", { name: "Download PDF" }).getAttribute("target")).toBe("_blank");
+});
+
+test("the PDF and the terms are files on another origin, so their links never prefetch them", async () => {
+  linkPrefetch.clear();
+  await act(async () => render(view(actions())));
+  expect(linkPrefetch.get("/en/quotation/quotation.pdf")).toBe(false);
+  expect(linkPrefetch.get("/en/terms/2027")).toBe(false);
 });
 
 test("accepting needs the name and the terms, and then shows the quotation accepted", async () => {

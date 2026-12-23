@@ -129,14 +129,15 @@ function LoadedQuotation({
         </div>
         <QuotationTotal locale={locale} totals={value} />
         <div className={styles.links}>
-          {/* The terms and the PDF open beside the page, so what is typed in the answer stays. */}
+          {/* The terms and the PDF open beside the page, so what is typed in the answer stays. They are files (often on the
+              files' own origin), so they are never prefetched: a prefetch would be refused by CORS. */}
           {termsHref && (
-            <Link href={termsHref} target="_blank" rel="noopener noreferrer" className={styles.link}>
+            <Link href={termsHref} prefetch={false} target="_blank" rel="noopener noreferrer" className={styles.link}>
               {say(WORK_WORDS.quotation.terms, locale)}
             </Link>
           )}
           {pdfHref && (
-            <Link href={pdfHref} target="_blank" rel="noopener noreferrer" className={styles.link}>
+            <Link href={pdfHref} prefetch={false} target="_blank" rel="noopener noreferrer" className={styles.link}>
               {say(WORK_WORDS.quotation.pdf, locale)}
             </Link>
           )}
