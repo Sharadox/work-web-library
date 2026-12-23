@@ -232,15 +232,16 @@ export function createTimeOperations(options: WorkOptions) {
       name: "report-time-read",
       way: "read",
       description:
-        "The Time per Person report: each staff member's minutes starting on the days from and to (inclusive), the part on labor, and their cost; minutes without a known hourly cost are counted apart.",
+        "The Time per Person report: each staff member's minutes starting on the days from and to (inclusive), the part on labor, what every minute cost and what the labor part cost (the labor Profit per Job counts), each person's cost rounded once from minutes × hourly cost ÷ 60; minutes without a known hourly cost are counted apart.",
       input: z.object({ from: day, to: day }),
       output: z.object({
         from: day,
         to: day,
-        staffMembers: z.array(costLine.extend({ laborMinutes: z.number().int() })),
+        staffMembers: z.array(costLine.extend({ laborMinutes: z.number().int(), laborCost: money })),
         minutes: z.number().int(),
         laborMinutes: z.number().int(),
         cost: money,
+        laborCost: money,
         uncostedMinutes: z.number().int(),
       }),
       run: (database, input) => readTimeByPerson(database, input, options),

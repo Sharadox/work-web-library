@@ -91,6 +91,7 @@ test("runs every operation as an agent would", async () => {
   expect(await call("report-time-read", { from: "2027-01-01", to: "2027-01-31" })).toMatchObject({
     minutes: 90,
     laborMinutes: 90,
+    laborCost: { amount: 1800 },
   });
   expect(await call("time-entry-delete", { timeEntryId: manual })).toBeNull();
   expect(await call("time-entry-list", { taskId })).toMatchObject({ items: [{ id: timeEntryId }] });

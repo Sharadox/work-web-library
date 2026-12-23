@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/work-web-library`, newest first.
 
+## 0.1.8
+
+Time per Person adds laborCost (per person and in total): the labor minutes' cost by the same costTime rule Profit per Job's labor uses, so the two reports agree; the README states the one rule for minutes and cost.
+
 ## 0.1.7
 
 The feed's More menu has Add Note (FeedView's optional onNoteAdd): it asks for the note, closes at once with a loader on the card, says Note Added, and opens again with the text kept when refused. Uses interface-web-library 0.5.4-development.56 and money-web-library 0.1.4-development.17, one copy each.
