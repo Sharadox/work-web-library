@@ -99,7 +99,11 @@ test("prices a line at once, and puts the old price back when refused", async ()
   await edit("60");
   expect(given.onPriceSet).toHaveBeenCalledWith("fabric", euro(6_000));
   expect(line("Curtain fabric").getByText("€50.00")).toBeTruthy();
-  await edit("60");
+  // Refused: the form stays open as typed, the refusal on the field.
+  const typed = line("Curtain fabric").getByLabelText("Unit Price") as HTMLInputElement;
+  expect(typed.value).toBe("60");
+  expect(typed.getAttribute("aria-invalid")).toBe("true");
+  await act(async () => fireEvent.click(line("Curtain fabric").getByRole("button", { name: "Save" })));
   expect(line("Curtain fabric").getByText("€60.00")).toBeTruthy();
   expect(screen.getByText("Price saved.")).toBeTruthy();
   await act(async () => fireEvent.click(line("Curtain fabric").getByRole("button", { name: "Edit Price" })));

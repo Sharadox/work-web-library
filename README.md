@@ -683,7 +683,8 @@ onPutFirst? onNoteAdd? onTimerStart? onTimerStop? />`: a person's feed (`readFee
   `audience="client"` shows the same without the tasks.
 - **`quotation-editor`** `<QuotationEditor locale currency items totals discounts itemTypes editable? onItemAdd
 onItemRemove onPriceSet onDiscountAdd onDiscountRemove onSend />`: the staff's quotation for a job not yet accepted:
-  its lines with quantity, unit price (Edit Price, Save, Cancel), VAT rate and Remove; Add Item (type, description,
+  its lines with quantity, unit price (Edit Price, Save, Cancel; the form stays open while the server answers, and a
+  refused price keeps it as typed, the refusal on the field), VAT rate and Remove; Add Item (type, description,
   quantity); the job's discounts (a percentage or a fixed amount) with Add Discount and Remove; the totals with VAT per
   rate (`totals` null while an item has no price, saying so); Send. `editable={false}` shows it read-only. Types
   `QuotationEditorItemType`, `QuotationEditorItemAdd`, `QuotationEditorDiscountAdd`.
