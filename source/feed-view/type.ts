@@ -30,6 +30,8 @@ export interface FeedViewProperties {
   onResume: (taskId: string) => Promise<ScreenAnswer>;
   /** Puts a task at the top of the feed (`priority:write`); without it, More has no Put First. */
   onPutFirst?: (taskId: string) => Promise<ScreenAnswer>;
+  /** Adds a note to a task (`task-note-add`); without it, More has no Add Note. */
+  onNoteAdd?: (taskId: string, text: string) => Promise<ScreenAnswer>;
   /** Starts the person's timer on a task (`time-entry-start`). */
   onTimerStart?: (taskId: string) => Promise<ScreenAnswer>;
   /** Stops the person's running timer (`time-entry-stop`). */

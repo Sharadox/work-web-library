@@ -246,3 +246,52 @@ test("without onPutFirst, More offers only Put on Hold", async () => {
   expect(screen.queryByRole("menuitem", { name: "Put First" })).toBeNull();
   expect(screen.getByRole("menuitem", { name: "Put on Hold" })).toBeTruthy();
 });
+
+test("Add Note in More asks for the note, closes at once with a loader on the card, and says Note Added", async () => {
+  const given = { ...actions(), onNoteAdd: vi.fn(async () => null) };
+  await act(async () => render(view(given)));
+  await act(async () => fireEvent.click(within(card("Sewing")).getByRole("button", { name: "More" })));
+  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Add Note" })));
+  const dialog = screen.getByRole("dialog", { name: "Add Note" });
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Save" })));
+  expect(given.onNoteAdd).not.toHaveBeenCalled();
+  fireEvent.change(within(dialog).getByLabelText("Note"), { target: { value: "  Use the blue thread.  " } });
+  let answer: (value: null) => void = () => {};
+  given.onNoteAdd.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Save" })));
+  expect(given.onNoteAdd).toHaveBeenCalledWith("sewing", "Use the blue thread.");
+  expect(dialog.hasAttribute("data-closing")).toBe(true);
+  expect(within(card("Sewing")).getByText("Saving…")).toBeTruthy();
+  await act(async () => answer(null));
+  expect(screen.getByText("Note added.")).toBeTruthy();
+  expect(within(card("Sewing")).queryByText("Saving…")).toBeNull();
+});
+
+test("a refused note opens its form again with the text kept and the refusal in words, in Portuguese too; Cancel adds nothing", async () => {
+  const given = { ...actions(), onNoteAdd: vi.fn(async () => ({ reason: "note-invalid" })) };
+  await act(async () => render(view({ ...given, locale: "pt" })));
+  await act(async () => fireEvent.click(within(card("Sewing")).getByRole("button", { name: "Mais" })));
+  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Adicionar Nota" })));
+  const dialog = screen.getByRole("dialog", { name: "Adicionar Nota" });
+  fireEvent.change(within(dialog).getByLabelText("Nota"), { target: { value: "Linha azul" } });
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Guardar" })));
+  expect(screen.getByText("Escreva a nota, até 10 000 caracteres.")).toBeTruthy();
+  const again = screen.getByRole("dialog", { name: "Adicionar Nota" });
+  expect((within(again).getByLabelText("Nota") as HTMLTextAreaElement).value).toBe("Linha azul");
+  expect(again.hasAttribute("data-closing")).toBe(false);
+  await act(async () => fireEvent.click(within(again).getByRole("button", { name: "Cancelar" })));
+  expect(again.hasAttribute("data-closing")).toBe(true);
+  expect(given.onNoteAdd).toHaveBeenCalledTimes(1);
+  await act(async () => fireEvent.click(within(card("Sewing")).getByRole("button", { name: "Mais" })));
+  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Adicionar Nota" })));
+  const last = screen.getByRole("dialog", { name: "Adicionar Nota" }) as HTMLDialogElement;
+  expect((within(last).getByLabelText("Nota") as HTMLTextAreaElement).value).toBe("");
+  await act(async () => fireEvent(last, new Event("cancel", { cancelable: true })));
+  expect(last.hasAttribute("data-closing")).toBe(true);
+});
+
+test("without onNoteAdd, More has no Add Note", async () => {
+  await act(async () => render(view(actions())));
+  fireEvent.click(within(card("Sewing")).getByRole("button", { name: "More" }));
+  expect(screen.queryByRole("menuitem", { name: "Add Note" })).toBeNull();
+});
