@@ -64,14 +64,26 @@ function EditorLine({
   const [editing, setEditing] = useState(false);
   const [typed, setTyped] = useState<Money | null>(null);
   const [pending, setPending] = useState<"price" | "remove" | null>(null);
+  // The server's refusal of the last price, on its field while the form stays open as typed.
+  const [priceError, setPriceError] = useState<string | null>(null);
+  /** Shows the price at once, the form open and waiting: done, it closes; refused, the old price is back and it stays. */
   const save = async () => {
     if (!typed) return;
     const before = price;
+    let answer = null as ScreenAnswer;
     setPrice(typed);
-    setEditing(false);
+    setPriceError(null);
     setPending("price");
-    if (!(await run(() => onPriceSet(item.id, typed), say(WORK_WORDS.quotation.priceSet, locale)))) setPrice(before);
+    const done = await run(
+      async () => (answer = await onPriceSet(item.id, typed)),
+      say(WORK_WORDS.quotation.priceSet, locale),
+    );
     setPending(null);
+    if (done) setEditing(false);
+    else {
+      setPrice(before);
+      setPriceError(answer && explainWorkRefusal(answer, locale));
+    }
   };
   const remove = async () => {
     onRemoved(true);
@@ -88,9 +100,10 @@ function EditorLine({
               <Button
                 look="secondary"
                 icon="pencil"
-                pending={pending === "price"}
-                pendingLabel={saving}
-                onClick={() => setEditing(true)}
+                onClick={() => {
+                  setPriceError(null);
+                  setEditing(true);
+                }}
               >
                 {say(WORK_WORDS.quotation.editPrice, locale)}
               </Button>
@@ -130,12 +143,15 @@ function EditorLine({
                 onValueChange={setTyped}
                 invalidError={say(WORK_WORDS.quotation.priceInvalid, locale)}
                 required
+                error={priceError}
               />
               <div className={styles.actions}>
                 <Button type="button" look="secondary" onClick={() => setEditing(false)}>
                   {say(WORK_WORDS.common.cancel, locale)}
                 </Button>
-                <Button type="submit">{say(WORK_WORDS.common.save, locale)}</Button>
+                <Button type="submit" pending={pending === "price"} pendingLabel={saving}>
+                  {say(WORK_WORDS.common.save, locale)}
+                </Button>
               </div>
             </form>
           )}

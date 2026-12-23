@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/work-web-library`, newest first.
 
+## 0.1.11
+
+Edit Price keeps its form open while the server answers (Save shows its loader): a refused price stays as typed, the refusal on the field, the old price shown again.
+
 ## 0.1.10
 
 Uses interface-web-library 0.5.7-development.66 and money-web-library 0.1.6-development.24, so every library of the platform installs one copy of them.
