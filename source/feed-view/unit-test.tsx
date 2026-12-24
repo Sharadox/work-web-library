@@ -295,3 +295,13 @@ test("without onNoteAdd, More has no Add Note", async () => {
   fireEvent.click(within(card("Sewing")).getByRole("button", { name: "More" }));
   expect(screen.queryByRole("menuitem", { name: "Add Note" })).toBeNull();
 });
+
+test("a task's actions come after its details (its name, state and job), as on a phone they show", async () => {
+  await act(async () => render(view(actions())));
+  const sewing = card("Sewing");
+  const name = within(sewing).getByRole("heading", { name: "Sewing" });
+  const job = within(sewing).getByRole("link", { name: "LPD-2027-0001" });
+  const button = within(sewing).getAllByRole("button")[0]!;
+  expect(name.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(job.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});

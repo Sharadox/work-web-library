@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/work-web-library`, newest first.
 
+## 0.1.13
+
+A feed task's actions stay after its details (beside them, under them on a phone), never above its name now that a card's own action comes first.
+
 ## 0.1.12
 
 Built with interface-web-library 0.5.8-development.69 and the newest file and money builds.

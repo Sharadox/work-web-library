@@ -232,40 +232,45 @@ function LoadedFeed({ locale, feed, names, timer, jobHref, renderMaterials, ...a
     }
     return (
       <article key={id} className={styles.task} aria-labelledby={`task-${id}`}>
-        <Card action={buttons.length > 0 ? <div className={styles.actions}>{buttons}</div> : undefined}>
-          <div className={styles.body}>
-            <h3 id={`task-${id}`} className={styles.name}>
-              {name(entry)}
-            </h3>
-            {task.itemId && names.items[task.itemId] && (
-              <span className={styles.detail}>{names.items[task.itemId]}</span>
-            )}
-            <div className={styles.badges}>
-              <StatusBadge tone={STATE_TONES.task[task.state]}>
-                {say(WORK_WORDS.taskState[task.state], locale)}
-              </StatusBadge>
-              {pending === `${id}:note` && <PendingMark label={say(WORK_WORDS.common.saving, locale)} />}
-              {entry.urgent && <StatusBadge tone="danger">{say(WORK_WORDS.feed.urgent, locale)}</StatusBadge>}
-              {entry.deadline && (
+        {/* Its actions after its details: beside them where there is room, under them on a phone (never above the
+        task's name, as a card's own action would be). */}
+        <Card>
+          <div className={styles.layout}>
+            <div className={styles.body}>
+              <h3 id={`task-${id}`} className={styles.name}>
+                {name(entry)}
+              </h3>
+              {task.itemId && names.items[task.itemId] && (
+                <span className={styles.detail}>{names.items[task.itemId]}</span>
+              )}
+              <div className={styles.badges}>
+                <StatusBadge tone={STATE_TONES.task[task.state]}>
+                  {say(WORK_WORDS.taskState[task.state], locale)}
+                </StatusBadge>
+                {pending === `${id}:note` && <PendingMark label={say(WORK_WORDS.common.saving, locale)} />}
+                {entry.urgent && <StatusBadge tone="danger">{say(WORK_WORDS.feed.urgent, locale)}</StatusBadge>}
+                {entry.deadline && (
+                  <span className={styles.detail}>
+                    {say(WORK_WORDS.feed.due, locale)} {writeDay(entry.deadline, locale)}
+                  </span>
+                )}
+                {jobHref ? (
+                  <Link className={styles.job} href={`${jobHref}${task.jobId}`}>
+                    {task.jobNumber}
+                  </Link>
+                ) : (
+                  <span className={styles.detail}>{task.jobNumber}</span>
+                )}
+              </div>
+              {entry.blockers.length > 0 && (
                 <span className={styles.detail}>
-                  {say(WORK_WORDS.feed.due, locale)} {writeDay(entry.deadline, locale)}
+                  {say(WORK_WORDS.feed.waitsFor, locale)}:{" "}
+                  {[...new Set(entry.blockers.map(({ kind }) => say(WORK_WORDS.blocker[kind], locale)))].join(", ")}
                 </span>
               )}
-              {jobHref ? (
-                <Link className={styles.job} href={`${jobHref}${task.jobId}`}>
-                  {task.jobNumber}
-                </Link>
-              ) : (
-                <span className={styles.detail}>{task.jobNumber}</span>
-              )}
+              {renderMaterials?.(task)}
             </div>
-            {entry.blockers.length > 0 && (
-              <span className={styles.detail}>
-                {say(WORK_WORDS.feed.waitsFor, locale)}:{" "}
-                {[...new Set(entry.blockers.map(({ kind }) => say(WORK_WORDS.blocker[kind], locale)))].join(", ")}
-              </span>
-            )}
-            {renderMaterials?.(task)}
+            {buttons.length > 0 && <div className={styles.actions}>{buttons}</div>}
           </div>
         </Card>
       </article>
