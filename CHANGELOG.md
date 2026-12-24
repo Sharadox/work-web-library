@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/work-web-library`, newest first.
 
+## 0.1.14
+
+interface-web-library 0.5.9 (notifications above dialogs) and the builds using it.
+
 ## 0.1.13
 
 A feed task's actions stay after its details (beside them, under them on a phone), never above its name now that a card's own action comes first.
