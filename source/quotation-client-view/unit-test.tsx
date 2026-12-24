@@ -97,6 +97,13 @@ test("shows the lines, their discounts, the VAT, the totals, the validity, the t
   expect(screen.getByRole("link", { name: "Download PDF" }).getAttribute("target")).toBe("_blank");
 });
 
+test("its heading names the document as told before its number (its code, where numbers carry the code)", async () => {
+  await act(async () =>
+    render(view({ ...actions(), quotation: Promise.resolve({ ...QUOTATION, number: "2027/1" }), documentName: "OR" })),
+  );
+  expect(screen.getByRole("heading", { name: "OR 2027/1" })).toBeTruthy();
+});
+
 test("the PDF and the terms are files on another origin, so their links never prefetch them", async () => {
   linkPrefetch.clear();
   await act(async () => render(view(actions())));

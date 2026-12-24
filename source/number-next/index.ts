@@ -8,14 +8,15 @@ import type { WorkDatabase } from "@sharadox/work-web-library/work-database/type
  *
  * @example
  * writeNumber({ prefix: "LPD-", yearly: true, digits: 4 }, 2027, 1); // "LPD-2027-0001"
+ * writeNumber({ prefix: "", yearly: true, digits: 1, separator: "/" }, 2027, 1); // "2027/1"
  */
 export function writeNumber(format: NumberFormat, year: number, value: number): string {
   const digits = String(value).padStart(format.digits, "0");
-  return format.yearly ? `${format.prefix}${year}-${digits}` : `${format.prefix}${digits}`;
+  return format.yearly ? `${format.prefix}${year}${format.separator ?? "-"}${digits}` : `${format.prefix}${digits}`;
 }
 
 /**
- * Takes the next display number of a kind (`job`, `quotation`): its sequence is `<kind>-<year>` when the format is
+ * Takes the next display number of a kind (`job`, `quotation`, `payment-request`…): one counter per kind; its sequence is `<kind>-<year>` when the format is
  * yearly (the year in the company's time zone), else `<kind>`, counted in the `sequence` table so two at once never get
  * the same one. Run it inside the transaction that uses the number, so a rollback gives it back.
  *

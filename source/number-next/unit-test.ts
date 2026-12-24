@@ -48,3 +48,30 @@ test("a running number continues from where the company's documents are", async 
     "sequence-invalid",
   );
 });
+
+test("writes a document number as <year>/<number> with a slash separator, unpadded", () => {
+  const document = { prefix: "", yearly: true, digits: 1, separator: "/" };
+  expect(writeNumber(document, 2027, 1)).toBe("2027/1");
+  expect(writeNumber(document, 2027, 12)).toBe("2027/12");
+  expect(writeNumber({ ...document, prefix: "OR " }, 2026, 3)).toBe("OR 2026/3");
+});
+
+test("one counter per type and year: each restarts at 1 every year, and two at once never share a number", async () => {
+  const document = { prefix: "", yearly: true, digits: 1, separator: "/" };
+  const options = { timeZone: "Europe/Lisbon" };
+  const in2030 = new Date("2030-06-01T10:00:00Z");
+  const in2031 = new Date("2031-01-01T00:00:30Z");
+  const numbers = await Promise.all(
+    Array.from({ length: 8 }, () =>
+      memory.database
+        .transaction()
+        .execute((transaction) => nextNumber(transaction, "payment-request", document, { ...options, now: in2030 })),
+    ),
+  );
+  expect(numbers.toSorted((first, second) => first.localeCompare(second, "en", { numeric: true }))).toEqual(
+    Array.from({ length: 8 }, (_, index) => `2030/${index + 1}`),
+  );
+  expect(await nextNumber(memory.database, "quotation", document, { ...options, now: in2030 })).toBe("2030/1");
+  expect(await nextNumber(memory.database, "payment-request", document, { ...options, now: in2031 })).toBe("2031/1");
+  expect(await nextNumber(memory.database, "quotation", document, { ...options, now: in2031 })).toBe("2031/1");
+});

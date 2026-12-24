@@ -1,6 +1,6 @@
 {
   "name": "@sharadox/work-web-library",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "description": "Work for web applications: quotations, jobs, items, tasks and their dependencies, priorities, dates, holds, approvals, change orders, time entries and each person's feed of tasks.",
   "private": false,
   "license": "SEE LICENSE IN LICENSE.md",

@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/work-web-library`, newest first.
 
+## 0.1.15
+
+Document numbers as <year>/<number>: a NumberFormat's separator ("/" writes 2027/1), and QuotationClientView's documentName for the heading.
+
 ## 0.1.14
 
 interface-web-library 0.5.9 (notifications above dialogs) and the builds using it.
