@@ -55,6 +55,7 @@ function LoadedQuotation({
   quotation,
   termsHref,
   pdfHref,
+  documentName,
   onAccept,
   onDecline,
 }: QuotationClientViewProperties) {
@@ -89,7 +90,7 @@ function LoadedQuotation({
       <Card>
         <div className={styles.header}>
           <h2 className={styles.title}>
-            {say(WORK_WORDS.quotation.quotation, locale)} {value.number}
+            {documentName ?? say(WORK_WORDS.quotation.quotation, locale)} {value.number}
           </h2>
           <StatusBadge tone={STATE_TONES.quotation[state]}>{say(WORK_WORDS.quotationState[state], locale)}</StatusBadge>
           <span className={styles.soft}>

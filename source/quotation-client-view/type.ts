@@ -18,6 +18,11 @@ export interface QuotationClientViewProperties {
   termsHref?: string;
   /** Where its PDF is downloaded; without it, no download. */
   pdfHref?: string;
+  /**
+   * The document's name written before its number in the heading: "Quotation" in the locale unless told (`"OR"` where
+   * numbers are written with the document's code, `OR 2027/1`).
+   */
+  documentName?: string;
   /** Accepts the sent quotation (the `quotation-accept` operation, the proof from the trusted context). */
   onAccept: (accept: QuotationClientAccept) => Promise<ScreenAnswer>;
   /** Declines it, with the client's reason when they give one (`quotation-decline`). */

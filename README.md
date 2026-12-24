@@ -54,7 +54,10 @@ The functions run with the schema first in the connection's search path (`create
 The functions take `WorkOptions` (`work/type`): the company's `currency`, whether its prices include tax
 (`pricesIncludeTax`), its `timeZone`, `taxRounding` (`line` by default), and how job and quotation numbers are written
 (`numbering`, each a `NumberFormat`: `{ prefix: "LPD-", yearly: true, digits: 4 }` → `LPD-2027-0001`, or
-`{ prefix: "", yearly: false, digits: 1 }` → `54`, continuing a count set with `setSequence`).
+`{ prefix: "", yearly: true, digits: 1, separator: "/" }` → `2027/1` (the document numbers, one counter per kind and
+year, restarting at 1), or `{ prefix: "", yearly: false, digits: 1 }` → `54`, continuing a count set with
+`setSequence`). `nextNumber(transaction, kind, format, { timeZone, now })` takes the next of any kind
+(`payment-request` too), counted in the `sequence` table so two at once never share one.
 
 The pure functions take the company's settings with each call: `workdays` (`Weekday[]` from
 `@sharadox/time-web-library`), the workday `hours` (`["09:00", "17:00"]`), `deadlineWindowDays` (how near a deadline
@@ -689,8 +692,9 @@ onItemRemove onPriceSet onDiscountAdd onDiscountRemove onSend />`: the staff's q
   quantity); the job's discounts (a percentage or a fixed amount) with Add Discount and Remove; the totals with VAT per
   rate (`totals` null while an item has no price, saying so); Send. `editable={false}` shows it read-only. Types
   `QuotationEditorItemType`, `QuotationEditorItemAdd`, `QuotationEditorDiscountAdd`.
-- **`quotation-client-view`** `<QuotationClientView locale quotation termsHref? pdfHref? onAccept onDecline />`: the
-  client's quotation (`readQuotation`): number, state, last valid day, its lines in a table that scrolls on its own
+- **`quotation-client-view`** `<QuotationClientView locale quotation termsHref? pdfHref? documentName? onAccept onDecline />`:
+  the client's quotation (`readQuotation`): its heading the document's name (`documentName`, "Quotation" in the locale
+  unless told) and number, state, last valid day, its lines in a table that scrolls on its own
   on narrow screens (each discount under its line), the totals, the terms and the PDF (opened beside the page, so the
   answer typed stays; each link only when given, never one to nowhere); while sent, Accept once the full name is
   typed and the terms ticked (with the early start choice: `onAccept({ typedName, earlyStart })`, the proof coming

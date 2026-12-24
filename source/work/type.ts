@@ -6,6 +6,8 @@ export interface NumberFormat {
   yearly: boolean;
   /** The least digits, zero-padded (4 → `0001`); 1 writes the number as it is. */
   digits: number;
+  /** What stands between the year and the count of a yearly number: `"-"` (`2027-0001`) unless told, `"/"` for `2027/1`. */
+  separator?: string;
 }
 
 /** What the work functions need to know about the company: its money, its clock and its numbering. */
