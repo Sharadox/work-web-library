@@ -673,7 +673,8 @@ onPutFirst? onNoteAdd? onTimerStart? onTimerStop? />`: a person's feed (`readFee
   Hold, Assigned to Others (no buttons), in the feed's order, each section with an id for a side menu (`now`, `next`,
   `on-hold`, `assigned-to-others`); each task's type name (`names.taskTypes`), item (`names.items`), state, urgency,
   due day and job number (a link when `jobHref` is given), and its materials as the page draws them
-  (`renderMaterials(task)`); Start, Finish, Resume, and in "More" Put First (to the top at once; only with
+  (`renderMaterials(task)`); after them (beside them where there is room, under them on a phone) Start, Finish, Resume,
+  and in "More" Put First (to the top at once; only with
   `onPutFirst`), Add Note (`onNoteAdd(taskId, text)`, `task-note-add`: asks for the note, closes at once with a loader on
   the card, says Note Added, and opens again with the text kept when refused) and Put on Hold (asking why); the timer bar with the running task (`time-entry-running-read`) and Stop
   Timer, and Start Timer on a started task.
