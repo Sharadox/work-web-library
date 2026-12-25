@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/work-web-library`, newest first.
 
+## 0.1.16
+
+Titled cards and sections say what they are, in plain words (English and Portuguese); a unit test checks none goes without. Interface 0.5.10, money 0.1.9.
+
 ## 0.1.15
 
 Document numbers as <year>/<number>: a NumberFormat's separator ("/" writes 2027/1), and QuotationClientView's documentName for the heading.
