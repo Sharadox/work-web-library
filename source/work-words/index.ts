@@ -83,6 +83,10 @@ export const WORK_WORDS = {
   quotation: {
     quotation: { en: "Quotation", pt: "Orçamento" },
     lines: { en: "Lines", pt: "Linhas" },
+    linesText: {
+      en: "Each thing the client pays for: what it is, how many, its price and its VAT.",
+      pt: "Cada coisa que o cliente paga: o que é, quantas, o seu preço e o seu IVA.",
+    },
     description: { en: "Description", pt: "Descrição" },
     quantity: { en: "Quantity", pt: "Quantidade" },
     itemType: { en: "Item Type", pt: "Tipo de Artigo" },
@@ -96,6 +100,10 @@ export const WORK_WORDS = {
     itemRemoved: { en: "Item removed.", pt: "Artigo removido." },
     priceSet: { en: "Price saved.", pt: "Preço guardado." },
     discounts: { en: "Discounts", pt: "Descontos" },
+    discountsText: {
+      en: "Money taken off the whole quotation, as an amount or a percentage.",
+      pt: "Dinheiro descontado em todo o orçamento, como um valor ou uma percentagem.",
+    },
     addDiscount: { en: "Add Discount", pt: "Adicionar Desconto" },
     discountAdded: { en: "Discount added.", pt: "Desconto adicionado." },
     discountRemoved: { en: "Discount removed.", pt: "Desconto removido." },
@@ -109,6 +117,10 @@ export const WORK_WORDS = {
     on: { en: "on", pt: "sobre" },
     total: { en: "Total", pt: "Total" },
     totals: { en: "Totals", pt: "Totais" },
+    totalsText: {
+      en: "What the client pays in the end: before VAT, the VAT, and the total.",
+      pt: "O que o cliente paga no fim: sem IVA, o IVA, e o total.",
+    },
     send: { en: "Send", pt: "Enviar" },
     sent: { en: "Quotation sent.", pt: "Orçamento enviado." },
     validUntil: { en: "Valid Until", pt: "Válido até" },
@@ -128,6 +140,10 @@ export const WORK_WORDS = {
       pt: "Começar o trabalho antes do fim do prazo de livre resolução.",
     },
     accept: { en: "Accept", pt: "Aceitar" },
+    acceptText: {
+      en: "If you agree with the quotation above, type your name and accept it, and the work can be planned. You can also decline it.",
+      pt: "Se concorda com o orçamento acima, escreva o seu nome e aceite-o, e o trabalho pode ser planeado. Também o pode recusar.",
+    },
     accepted: { en: "Quotation accepted. Thank you.", pt: "Orçamento aceite. Obrigado." },
     decline: { en: "Decline", pt: "Recusar" },
     declined: { en: "Quotation declined.", pt: "Orçamento recusado." },

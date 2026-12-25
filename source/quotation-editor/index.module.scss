@@ -16,6 +16,14 @@
   font-size: 20px;
   text-align: start;
 }
+/* What the section holds, under its heading. */
+.description {
+  width: 100%;
+  margin: -4px 0 0;
+  color: $soft;
+  font-size: 14px;
+  text-align: start;
+}
 .line {
   display: flex;
   flex-direction: column;

@@ -145,7 +145,10 @@ function LoadedQuotation({
         </div>
       </Card>
       {state === "sent" ? (
-        <Card title={say(WORK_WORDS.quotation.accept, locale)}>
+        <Card
+          title={say(WORK_WORDS.quotation.accept, locale)}
+          description={say(WORK_WORDS.quotation.acceptText, locale)}
+        >
           <form
             className={styles.form}
             onSubmit={(event) => {
@@ -239,7 +242,7 @@ export function QuotationClientView(properties: QuotationClientViewProperties) {
     <div className={styles.view}>
       <Suspense
         fallback={
-          <Card title={say(WORK_WORDS.quotation.quotation, locale)}>
+          <Card title={say(WORK_WORDS.quotation.quotation, locale)} description={null}>
             <Skeleton label={say(WORK_WORDS.common.loading, locale)} shape="lines" lines={5} />
           </Card>
         }

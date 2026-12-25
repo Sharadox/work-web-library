@@ -484,18 +484,21 @@ export function QuotationEditor({ editable = true, ...properties }: QuotationEdi
     <div className={styles.editor}>
       <section className={styles.section}>
         <h2 className={styles.heading}>{say(WORK_WORDS.quotation.lines, locale)}</h2>
+        <p className={styles.description}>{say(WORK_WORDS.quotation.linesText, locale)}</p>
         <Suspense fallback={loading}>
           <EditorLines {...properties} editable={editable} />
         </Suspense>
       </section>
       <section className={styles.section}>
         <h2 className={styles.heading}>{say(WORK_WORDS.quotation.discounts, locale)}</h2>
+        <p className={styles.description}>{say(WORK_WORDS.quotation.discountsText, locale)}</p>
         <Suspense fallback={loading}>
           <EditorDiscounts {...properties} editable={editable} />
         </Suspense>
       </section>
       <section className={styles.section}>
         <h2 className={styles.heading}>{say(WORK_WORDS.quotation.totals, locale)}</h2>
+        <p className={styles.description}>{say(WORK_WORDS.quotation.totalsText, locale)}</p>
         <Card>
           <Suspense fallback={loading}>
             <EditorTotals {...properties} editable={editable} />

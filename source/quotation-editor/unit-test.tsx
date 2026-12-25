@@ -73,6 +73,11 @@ test("while on its way, its cards with skeletons", () => {
   render(editor({ ...actions(), items: waiting, totals: waiting, discounts: waiting }));
   expect(screen.getByRole("heading", { name: "Lines" })).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Discounts" })).toBeTruthy();
+  // Under each heading, what it holds, in plain words.
+  const under = (name: string) => screen.getByRole("heading", { name }).nextElementSibling!.textContent;
+  expect(under("Lines")).toBe("Each thing the client pays for: what it is, how many, its price and its VAT.");
+  expect(under("Discounts")).toBe("Money taken off the whole quotation, as an amount or a percentage.");
+  expect(under("Totals")).toBe("What the client pays in the end: before VAT, the VAT, and the total.");
   expect(screen.getAllByRole("status", { name: "Loading…" }).length).toBe(3);
 });
 
