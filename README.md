@@ -690,7 +690,9 @@ onItemRemove onPriceSet onDiscountAdd onDiscountRemove onSend />`: the staff's q
   its lines with quantity, unit price (Edit Price, Save, Cancel; the form stays open while the server answers, and a
   refused price keeps it as typed, the refusal on the field), VAT rate and Remove; Add Item (type, description,
   quantity); the job's discounts (a percentage or a fixed amount) with Add Discount and Remove; the totals with VAT per
-  rate (`totals` null while an item has no price, saying so); Send. `editable={false}` shows it read-only. Types
+  rate (`totals` null while an item has no price, saying so); Send. Lines, Discounts and Totals are sub-sections
+  (interface `Section` level 3), Add Item, Add Discount and Send each in its sub-section's heading row.
+  `editable={false}` shows it read-only. Types
   `QuotationEditorItemType`, `QuotationEditorItemAdd`, `QuotationEditorDiscountAdd`.
 - **`quotation-client-view`** `<QuotationClientView locale quotation termsHref? pdfHref? documentName? onAccept onDecline />`:
   the client's quotation (`readQuotation`): its heading the document's name (`documentName`, "Quotation" in the locale
