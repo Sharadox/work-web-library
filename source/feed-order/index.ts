@@ -24,10 +24,12 @@ const compareNullable = <Value extends string | number>(a: Value | null, b: Valu
 };
 
 const compareText = (a: string, b: string) => (a === b ? 0 : a < b ? -1 : 1);
+/** Job numbers by the numbers in them: a running count's 999 before its 1001, "2027/9" before "2027/10". */
+const NUMBER_ORDER = new Intl.Collator("en", { numeric: true });
 
 /** Keys 6 to 9: the job's number, the item's position (job tasks after), the task's position and id. */
 const comparePlace = (a: FeedTask, b: FeedTask) =>
-  compareText(a.jobNumber, b.jobNumber) ||
+  NUMBER_ORDER.compare(a.jobNumber, b.jobNumber) ||
   compareNullable(a.itemPosition, b.itemPosition) ||
   a.position - b.position ||
   compareText(a.id, b.id);

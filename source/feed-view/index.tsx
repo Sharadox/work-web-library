@@ -136,6 +136,19 @@ function LoadedFeed({ locale, feed, names, timer, jobHref, renderMaterials, ...a
       if (task.state === "ready" || task.state === "started")
         buttons.push(
           <Button
+            key="hold"
+            look="secondary"
+            onClick={() => {
+              setReason("");
+              setHolding(id);
+            }}
+          >
+            {say(WORK_WORDS.feed.holdButton, locale)}
+          </Button>,
+        );
+      if (task.state === "ready" || task.state === "started")
+        buttons.push(
+          <Button
             key="finish"
             look={task.state === "started" ? "primary" : "secondary"}
             pending={busy("finished")}
@@ -181,54 +194,43 @@ function LoadedFeed({ locale, feed, names, timer, jobHref, renderMaterials, ...a
             {say(WORK_WORDS.feed.resume, locale)}
           </Button>,
         );
-      else
-        buttons.push(
-          <ActionMenu
-            key="more"
-            label={say(WORK_WORDS.feed.more, locale)}
-            items={[
-              ...(actions.onPutFirst
-                ? [
-                    {
-                      key: "first",
-                      label: say(WORK_WORDS.feed.putFirst, locale),
-                      onSelect: () =>
-                        change(
-                          `${id}:first`,
-                          () => {
-                            const before = first;
-                            setFirst(id);
-                            return () => setFirst(before);
-                          },
-                          () => actions.onPutFirst!(id),
-                          say(WORK_WORDS.feed.putFirstDone, locale),
-                        ),
-                    },
-                  ]
-                : []),
-              ...(actions.onNoteAdd
-                ? [
-                    {
-                      key: "note",
-                      label: say(WORK_WORDS.feed.noteAdd, locale),
-                      onSelect: () => {
-                        setNote("");
-                        setNoting(id);
+      else {
+        const more = [
+          ...(actions.onPutFirst
+            ? [
+                {
+                  key: "first",
+                  label: say(WORK_WORDS.feed.putFirst, locale),
+                  onSelect: () =>
+                    change(
+                      `${id}:first`,
+                      () => {
+                        const before = first;
+                        setFirst(id);
+                        return () => setFirst(before);
                       },
-                    },
-                  ]
-                : []),
-              {
-                key: "hold",
-                label: say(WORK_WORDS.feed.hold, locale),
-                onSelect: () => {
-                  setReason("");
-                  setHolding(id);
+                      () => actions.onPutFirst!(id),
+                      say(WORK_WORDS.feed.putFirstDone, locale),
+                    ),
                 },
-              },
-            ]}
-          />,
-        );
+              ]
+            : []),
+          ...(actions.onNoteAdd
+            ? [
+                {
+                  key: "note",
+                  label: say(WORK_WORDS.feed.noteAdd, locale),
+                  onSelect: () => {
+                    setNote("");
+                    setNoting(id);
+                  },
+                },
+              ]
+            : []),
+        ];
+        if (more.length > 0)
+          buttons.push(<ActionMenu key="more" label={say(WORK_WORDS.feed.more, locale)} items={more} />);
+      }
     }
     return (
       <article key={id} className={styles.task} aria-labelledby={`task-${id}`}>
@@ -256,10 +258,12 @@ function LoadedFeed({ locale, feed, names, timer, jobHref, renderMaterials, ...a
                 )}
                 {jobHref ? (
                   <Link className={styles.job} href={`${jobHref}${task.jobId}`}>
-                    {task.jobNumber}
+                    {say(WORK_WORDS.job.job, locale)} {task.jobNumber}
                   </Link>
                 ) : (
-                  <span className={styles.detail}>{task.jobNumber}</span>
+                  <span className={styles.detail}>
+                    {say(WORK_WORDS.job.job, locale)} {task.jobNumber}
+                  </span>
                 )}
               </div>
               {entry.blockers.length > 0 && (
@@ -270,8 +274,12 @@ function LoadedFeed({ locale, feed, names, timer, jobHref, renderMaterials, ...a
               )}
               {renderMaterials?.(task)}
             </div>
-            {buttons.length > 0 && <div className={styles.actions}>{buttons}</div>}
           </div>
+          {buttons.length > 0 && (
+            <div className={styles.actions} data-task-actions="">
+              {buttons}
+            </div>
+          )}
         </Card>
       </article>
     );

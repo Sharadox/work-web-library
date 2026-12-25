@@ -12,7 +12,7 @@ afterEach(cleanup);
 const task = (id: string, state: FeedTask["state"], extra: Partial<FeedTask> = {}): FeedTask => ({
   id,
   jobId: "job",
-  jobNumber: "LPD-2027-0001",
+  jobNumber: "1001",
   clientId: "client",
   itemId: "item",
   itemPosition: 0,
@@ -91,12 +91,27 @@ test("shows Now, Next, On Hold and Assigned to Others, each task with its state,
   const sewing = within(card("Sewing"));
   expect(sewing.getByText("Started")).toBeTruthy();
   expect(sewing.getByText("Living room sofa")).toBeTruthy();
-  expect(sewing.getByRole("link", { name: "LPD-2027-0001" }).getAttribute("href")).toBe("/en/job/job");
+  expect(sewing.getByRole("link", { name: "Job 1001" }).getAttribute("href")).toBe("/en/job/job");
   const cutting = within(card("Cutting"));
   expect(cutting.getByText("Urgent")).toBeTruthy();
   expect(cutting.getByText("Due 6 January 2027")).toBeTruthy();
   expect(within(card("Upholstery")).getByText("Waits For: Material")).toBeTruthy();
   expect(within(card("Delivery")).queryByRole("button")).toBeNull();
+});
+
+test("a task's actions sit in one row at the end of its card: Start, Hold and Finish, then More", async () => {
+  await act(async () => render(view({ ...actions(), onNoteAdd: vi.fn(async () => null) })));
+  const cutting = card("Cutting");
+  const row = cutting.querySelector("[data-task-actions]")!;
+  expect([...row.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
+    "Start",
+    "Hold",
+    "Finish",
+    "",
+  ]);
+  expect(row.parentElement!.lastElementChild).toBe(row);
+  expect(within(card("Sewing")).getByRole("button", { name: "Hold" })).toBeTruthy();
+  expect(within(card("Fitting")).queryByRole("button", { name: "Hold" })).toBeNull();
 });
 
 test("starting, finishing and resuming show at once, and go back when refused", async () => {
@@ -126,8 +141,7 @@ test("putting on hold asks why, and Put First moves the task to the top", async 
   expect(given.onPutFirst).toHaveBeenCalledWith("cutting");
   const now = screen.getByRole("heading", { name: "Now" }).closest("section")!;
   expect(within(now).getAllByRole("heading", { level: 3 })[0]!.textContent).toBe("Cutting");
-  await act(async () => fireEvent.click(within(card("Sewing")).getByRole("button", { name: "More" })));
-  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Put on Hold" })));
+  await act(async () => fireEvent.click(within(card("Sewing")).getByRole("button", { name: "Hold" })));
   const dialog = screen.getByRole("dialog");
   await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Save" })));
   expect(given.onHold).not.toHaveBeenCalled();
@@ -140,8 +154,7 @@ test("putting on hold asks why, and Put First moves the task to the top", async 
 test("cancelling the hold changes nothing", async () => {
   const given = actions();
   await act(async () => render(view(given)));
-  await act(async () => fireEvent.click(within(card("Sewing")).getByRole("button", { name: "More" })));
-  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Put on Hold" })));
+  await act(async () => fireEvent.click(within(card("Sewing")).getByRole("button", { name: "Hold" })));
   await act(async () => fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" })));
   expect(given.onHold).not.toHaveBeenCalled();
   expect(within(card("Sewing")).getByText("Started")).toBeTruthy();
@@ -196,7 +209,7 @@ test("without a job page or names, the job number and the task type's id; Escape
   const timer = Promise.resolve({ taskId: other.task.id } as TimeEntry);
   await act(async () => render(view({ ...given, jobHref: undefined, names: { taskTypes: {}, items: {} }, timer })));
   expect(screen.queryByRole("link")).toBeNull();
-  expect(screen.getAllByText("LPD-2027-0001").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Job 1001").length).toBeGreaterThan(0);
   const bar = screen.getByRole("region", { name: "Timer" });
   expect(within(bar).getByText("Running")).toBeTruthy();
   await act(async () => fireEvent.click(within(bar).getByRole("button", { name: "Stop Timer" })));
@@ -207,8 +220,7 @@ test("without a job page or names, the job number and the task type's id; Escape
   await act(async () => fireEvent.click(sewing.getByRole("button", { name: "More" })));
   await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Put First" })));
   expect(screen.getByText("This task no longer exists.")).toBeTruthy();
-  await act(async () => fireEvent.click(sewing.getByRole("button", { name: "More" })));
-  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Put on Hold" })));
+  await act(async () => fireEvent.click(sewing.getByRole("button", { name: "Hold" })));
   await act(async () => fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true })));
   expect(given.onHold).not.toHaveBeenCalled();
 });
@@ -240,11 +252,10 @@ test("each task's materials, drawn by the page, under its details", async () => 
   expect(within(card("Cutting")).queryByText("Velvet · Workshop · F-03")).toBeNull();
 });
 
-test("without onPutFirst, More offers only Put on Hold", async () => {
+test("without onPutFirst nor onNoteAdd, no More: Hold is already on the card", async () => {
   await act(async () => render(view({ ...actions(), onPutFirst: undefined } as unknown as Parameters<typeof view>[0])));
-  fireEvent.click(within(card("Sewing")).getByRole("button", { name: "More" }));
-  expect(screen.queryByRole("menuitem", { name: "Put First" })).toBeNull();
-  expect(screen.getByRole("menuitem", { name: "Put on Hold" })).toBeTruthy();
+  expect(within(card("Sewing")).queryByRole("button", { name: "More" })).toBeNull();
+  expect(within(card("Sewing")).getByRole("button", { name: "Hold" })).toBeTruthy();
 });
 
 test("Add Note in More asks for the note, closes at once with a loader on the card, and says Note Added", async () => {
@@ -300,7 +311,7 @@ test("a task's actions come after its details (its name, state and job), as on a
   await act(async () => render(view(actions())));
   const sewing = card("Sewing");
   const name = within(sewing).getByRole("heading", { name: "Sewing" });
-  const job = within(sewing).getByRole("link", { name: "LPD-2027-0001" });
+  const job = within(sewing).getByRole("link", { name: "Job 1001" });
   const button = within(sewing).getAllByRole("button")[0]!;
   expect(name.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(job.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

@@ -8,7 +8,7 @@ const ACCOUNTS = Array.from({ length: 50 }, (_, index) => `account-${index}`);
 const TASKS: FeedTask[] = Array.from({ length: 2000 }, (_, index) => ({
   id: `task-${String(index).padStart(4, "0")}`,
   jobId: `job-${index % 200}`,
-  jobNumber: `LPD-2027-${String(index % 200).padStart(4, "0")}`,
+  jobNumber: String(1000 + (index % 200)),
   clientId: `client-${index % 150}`,
   itemId: index % 5 === 0 ? null : `item-${index % 600}`,
   itemPosition: index % 5 === 0 ? null : index % 7,

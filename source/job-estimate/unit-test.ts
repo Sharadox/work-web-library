@@ -19,7 +19,7 @@ const OPTIONS: EstimateOptions = {
 const task = (id: string, extra: Partial<EstimateTask> = {}): EstimateTask => ({
   id,
   jobId: "job-1",
-  jobNumber: "LPD-2027-0001",
+  jobNumber: "1001",
   clientId: "client",
   itemId: "item",
   itemPosition: 1,
@@ -47,7 +47,7 @@ const task = (id: string, extra: Partial<EstimateTask> = {}): EstimateTask => ({
 const span = (estimate: ReturnType<typeof estimateJobs>, id: string) => estimate.tasks.get(id);
 const job = (jobId: string, extra: Partial<EstimateTask> = {}) => ({
   jobId,
-  jobNumber: jobId === "job-2" ? "LPD-2027-0002" : "LPD-2027-0001",
+  jobNumber: jobId === "job-2" ? "1002" : "1001",
   acceptedAt: new Date(jobId === "job-2" ? "2026-12-02T00:00:00Z" : "2026-12-01T00:00:00Z"),
   ...extra,
 });
