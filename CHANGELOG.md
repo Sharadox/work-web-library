@@ -4,7 +4,11 @@ What changed in each version of `@sharadox/work-web-library`, newest first.
 
 ## 0.2.0
 
-Feed tasks: Start, Hold and Finish in one row at the end of each card (full width on phones), the materials over the card's width, the job written "Job 1012"; job numbers in the feed ordered by value (999 before 1001); states told apart by tone (accepted info, booked planned, in progress progress, quoted and sent waiting).
+Feed tasks: Start, Hold and Finish in one row at the end of each card (full width on phones), the materials over the card's width, the job written "Job 1012"; job numbers in the feed ordered by value (999 before 1001); states told apart by tone (accepted info, booked planned, in progress progress, quoted and sent waiting). Then development's 0.1.18 (below) folded in.
+
+## 0.1.18
+
+interface-web-library 0.5.12: a card's actions on one row, open lists never painted over.
 
 ## 0.1.17
 
