@@ -75,3 +75,20 @@ test("every state has a tone", () => {
   expect(STATE_TONES.task.blocked).toBe("warning");
   expect(STATE_TONES.job.canceled).toBe("danger");
 });
+
+test("states on their way are told apart by tone: agreed, dated, being done, and waiting on the client", () => {
+  const job = STATE_TONES.job;
+  expect([job.quoted, job.accepted, job.booked, job["in-progress"]]).toEqual([
+    "warning",
+    "info",
+    "planned",
+    "progress",
+  ]);
+  expect([STATE_TONES.task.ready, STATE_TONES.task.started, STATE_TONES.task.scheduled]).toEqual([
+    "info",
+    "progress",
+    "planned",
+  ]);
+  expect(STATE_TONES.item["in-progress"]).toBe("progress");
+  expect(STATE_TONES.quotation.sent).toBe("warning");
+});

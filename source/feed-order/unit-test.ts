@@ -22,7 +22,7 @@ const RUI = "account-rui";
 const task = (id: string, extra: Partial<FeedTask> = {}): FeedTask => ({
   id,
   jobId: "job-1",
-  jobNumber: "LPD-2027-0001",
+  jobNumber: "1001",
   clientId: "client-1",
   itemId: "item-1",
   itemPosition: 1,
@@ -44,7 +44,7 @@ const task = (id: string, extra: Partial<FeedTask> = {}): FeedTask => ({
   ...extra,
 });
 const jobTwo = (id: string, extra: Partial<FeedTask> = {}) =>
-  task(id, { jobId: "job-2", jobNumber: "LPD-2027-0002", acceptedAt: T2, ...extra });
+  task(id, { jobId: "job-2", jobNumber: "1002", acceptedAt: T2, ...extra });
 const OPTIONS: FeedSelectOptions = {
   accountId: ANA,
   roleIds: [SEWER],
@@ -185,8 +185,8 @@ test("started before ready, then P, U, D, A, job number, item position, task pos
     task("position", { position: 2 }),
     task("job-task", { itemId: null, itemPosition: null, position: 0 }),
     task("item", { itemPosition: 0, position: 9 }),
-    task("number", { jobNumber: "LPD-2026-0099", jobId: "job-0" }),
-    task("acceptance", { acceptedAt: new Date("2026-11-01T00:00:00Z"), jobNumber: "LPD-2027-0009" }),
+    task("number", { jobNumber: "999", jobId: "job-0" }),
+    task("acceptance", { acceptedAt: new Date("2026-11-01T00:00:00Z"), jobNumber: "1009" }),
     task("later-deadline", { deadline: "2027-01-10" }),
     task("deadline", { deadline: "2027-01-08" }),
     task("far-deadline", { deadline: "2027-03-01" }),

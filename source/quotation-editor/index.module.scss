@@ -1,28 +1,10 @@
 @use "style/work" as *;
 
-.editor,
-.section {
+.editor {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  width: 100%;
-}
-.editor {
   gap: 32px;
-}
-.heading {
-  margin: 0;
-  color: $text;
-  font-size: 20px;
-  text-align: start;
-}
-/* What the section holds, under its heading. */
-.description {
   width: 100%;
-  margin: -4px 0 0;
-  color: $soft;
-  font-size: 14px;
-  text-align: start;
 }
 .line {
   display: flex;

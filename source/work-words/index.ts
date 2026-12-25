@@ -8,7 +8,7 @@ import type { BlockerKind, TaskState } from "@sharadox/work-web-library/task-sta
 import type { WorkLocale, WorkText } from "@sharadox/work-web-library/work-words/type";
 
 /** A tone of a state's badge. */
-type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
+type Tone = "neutral" | "accent" | "info" | "planned" | "progress" | "success" | "warning" | "danger";
 
 /**
  * Every word of the work screens, in English and European Portuguese: Title Case for labels, buttons and headings
@@ -44,6 +44,7 @@ export const WORK_WORDS = {
     finish: { en: "Finish", pt: "Terminar" },
     finished: { en: "Finished.", pt: "Terminada." },
     hold: { en: "Put on Hold", pt: "Pôr em Espera" },
+    holdButton: { en: "Hold", pt: "Pausar" },
     held: { en: "Put on hold.", pt: "Posta em espera." },
     holdReason: { en: "Why Is It on Hold?", pt: "Porque Fica em Espera?" },
     resume: { en: "Resume", pt: "Retomar" },
@@ -411,17 +412,17 @@ export function writeRate(basisPoints: number, locale: WorkLocale): string {
 /** The tone each state's badge has. */
 export const STATE_TONES = {
   task: {
-    ready: "accent",
-    started: "accent",
+    ready: "info",
+    started: "progress",
     blocked: "warning",
-    scheduled: "neutral",
+    scheduled: "planned",
     "on-hold": "warning",
     finished: "success",
     canceled: "neutral",
   },
   item: {
     waiting: "neutral",
-    "in-progress": "accent",
+    "in-progress": "progress",
     blocked: "warning",
     done: "success",
     "pending-change": "warning",
@@ -429,17 +430,17 @@ export const STATE_TONES = {
   },
   job: {
     draft: "neutral",
-    quoted: "accent",
-    accepted: "accent",
-    booked: "accent",
-    "in-progress": "accent",
+    quoted: "warning",
+    accepted: "info",
+    booked: "planned",
+    "in-progress": "progress",
     delivered: "success",
     closed: "neutral",
     canceled: "danger",
   },
   quotation: {
     draft: "neutral",
-    sent: "accent",
+    sent: "warning",
     accepted: "success",
     declined: "danger",
     expired: "warning",

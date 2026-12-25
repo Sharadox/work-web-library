@@ -4,6 +4,7 @@ import { Button } from "@sharadox/interface-web-library/button";
 import { Card } from "@sharadox/interface-web-library/card";
 import { Dialog } from "@sharadox/interface-web-library/dialog";
 import { EmptyState } from "@sharadox/interface-web-library/empty-state";
+import { Section, SectionAction } from "@sharadox/interface-web-library/section";
 import { NumberField } from "@sharadox/interface-web-library/number-field";
 import { Select } from "@sharadox/interface-web-library/select";
 import { Skeleton } from "@sharadox/interface-web-library/skeleton";
@@ -223,11 +224,11 @@ function EditorLines({
         ))
       )}
       {editable && itemTypes.length > 0 && (
-        <div className={styles.actions}>
+        <SectionAction>
           <Button look="secondary" icon="plus" onClick={() => setAdding(true)}>
             {say(WORK_WORDS.quotation.addItem, locale)}
           </Button>
-        </div>
+        </SectionAction>
       )}
       <Dialog
         open={adding}
@@ -349,11 +350,11 @@ function EditorDiscounts({
         </ul>
       )}
       {editable && (
-        <div className={styles.actions}>
+        <SectionAction>
           <Button look="secondary" icon="plus" onClick={() => setAdding(true)}>
             {say(WORK_WORDS.quotation.addDiscount, locale)}
           </Button>
-        </div>
+        </SectionAction>
       )}
       <Dialog
         open={adding}
@@ -451,7 +452,7 @@ function EditorTotals({
         <span className={styles.soft}>{say(WORK_WORDS.refusal["item-unpriced"], locale)}</span>
       )}
       {editable && (
-        <div className={styles.actions}>
+        <SectionAction>
           <Button
             icon="email"
             disabled={!value}
@@ -461,7 +462,7 @@ function EditorTotals({
           >
             {say(WORK_WORDS.quotation.send, locale)}
           </Button>
-        </div>
+        </SectionAction>
       )}
     </>
   );
@@ -471,8 +472,9 @@ function EditorTotals({
  * The staff's quotation editor for a job not yet accepted: its lines (each with its quantity, unit price, edited in
  * place with Edit Price, Save and Cancel, its VAT rate and Remove), Add Item (item type, description, quantity), the
  * job's discounts (a percentage or a fixed amount) with Add Discount and Remove, the totals with VAT per rate, and
- * Send once every line has a price. Prices and removals show at once and go back when refused; each part has its card
- * with a skeleton while its data is on its way. `editable={false}` shows the same read-only.
+ * Send once every line has a price. Prices and removals show at once and go back when refused. Lines, Discounts and
+ * Totals are sub-sections (interface `Section` level 3), each with its Add or Send in its heading's row, and a
+ * skeleton while its data is on its way. `editable={false}` shows the same read-only.
  *
  * @example
  * <QuotationEditor locale="pt" currency="EUR" items={…} totals={…} discounts={…} itemTypes={types} onSend={send} … />
@@ -482,29 +484,35 @@ export function QuotationEditor({ editable = true, ...properties }: QuotationEdi
   const loading = <Skeleton label={say(WORK_WORDS.common.loading, locale)} shape="lines" lines={3} />;
   return (
     <div className={styles.editor}>
-      <section className={styles.section}>
-        <h2 className={styles.heading}>{say(WORK_WORDS.quotation.lines, locale)}</h2>
-        <p className={styles.description}>{say(WORK_WORDS.quotation.linesText, locale)}</p>
+      <Section
+        level={3}
+        title={say(WORK_WORDS.quotation.lines, locale)}
+        description={say(WORK_WORDS.quotation.linesText, locale)}
+      >
         <Suspense fallback={loading}>
           <EditorLines {...properties} editable={editable} />
         </Suspense>
-      </section>
-      <section className={styles.section}>
-        <h2 className={styles.heading}>{say(WORK_WORDS.quotation.discounts, locale)}</h2>
-        <p className={styles.description}>{say(WORK_WORDS.quotation.discountsText, locale)}</p>
+      </Section>
+      <Section
+        level={3}
+        title={say(WORK_WORDS.quotation.discounts, locale)}
+        description={say(WORK_WORDS.quotation.discountsText, locale)}
+      >
         <Suspense fallback={loading}>
           <EditorDiscounts {...properties} editable={editable} />
         </Suspense>
-      </section>
-      <section className={styles.section}>
-        <h2 className={styles.heading}>{say(WORK_WORDS.quotation.totals, locale)}</h2>
-        <p className={styles.description}>{say(WORK_WORDS.quotation.totalsText, locale)}</p>
+      </Section>
+      <Section
+        level={3}
+        title={say(WORK_WORDS.quotation.totals, locale)}
+        description={say(WORK_WORDS.quotation.totalsText, locale)}
+      >
         <Card>
           <Suspense fallback={loading}>
             <EditorTotals {...properties} editable={editable} />
           </Suspense>
         </Card>
-      </section>
+      </Section>
     </div>
   );
 }

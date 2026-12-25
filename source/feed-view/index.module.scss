@@ -26,18 +26,15 @@
   display: flex;
   flex-direction: column;
 }
-/* A task's details and its actions: side by side, the actions centered on the card's height; on a card too narrow
-   for both, the actions go under the details, at their end. */
+/* A task's details over its whole width (its materials too), then its actions in one row at its end: Start, Hold and
+   Finish side by side, each sharing the row on a phone. */
 .layout {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
+  width: 100%;
 }
 .body {
   display: flex;
-  flex: 1 1 180px;
+  flex: 1 1 auto;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
@@ -70,14 +67,18 @@
 }
 .actions {
   display: flex;
-  flex: 0 1 auto;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  min-width: 0;
-  max-width: 100%;
-  margin-inline-start: auto;
+  width: 100%;
+  margin-top: 16px;
+  /* On a phone the task's buttons share the row; More keeps its own square. */
+  @media (max-width: 599px) {
+    > button {
+      flex: 1 1 0;
+    }
+  }
 }
 .timer {
   position: sticky;

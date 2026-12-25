@@ -4,7 +4,7 @@ import type { Blocker, OpenTaskState } from "@sharadox/work-web-library/task-sta
 export interface FeedTask {
   id: string;
   jobId: string;
-  /** The job's number (`LPD-2027-0001`), the order's sixth key. */
+  /** The job's number (`1001`), the order's sixth key. */
   jobNumber: string;
   /** The job's client Party. */
   clientId: string;

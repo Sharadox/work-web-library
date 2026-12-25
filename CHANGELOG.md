@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/work-web-library`, newest first.
 
+## 0.2.0
+
+The quotation editor's Lines, Discounts and Totals are sub-sections (interface Section level 3), Add Item, Add Discount and Send each in its heading's row. Feed tasks: Start, Hold and Finish in one row at the end of each card (full width on phones), the materials over the card's width, the job written "Job 1012"; job numbers in the feed ordered by value (999 before 1001); states told apart by tone (accepted info, booked planned, in progress progress, quoted and sent waiting). Then development's 0.1.18 (below) folded in. Then development's 0.1.19 (below) folded in.
+
 ## 0.1.19
 
 interface-web-library 0.5.13: on a phone a card's buttons share the row even when drawn wide.

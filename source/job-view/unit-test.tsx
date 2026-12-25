@@ -11,7 +11,7 @@ afterEach(cleanup);
 
 const JOB: Job = {
   id: "job",
-  number: "LPD-2027-0001",
+  number: "1001",
   title: "Living Room",
   clientPartyId: "client",
   state: "in-progress",
@@ -89,7 +89,7 @@ test("while on its way, its cards with skeletons", () => {
 
 test("shows the job, each item with its state and tasks, what each task waits for, and the job's tasks", async () => {
   await act(async () => render(view()));
-  expect(screen.getByRole("heading", { name: "LPD-2027-0001 · Living Room" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "1001 · Living Room" })).toBeTruthy();
   expect(screen.getByText("In Progress")).toBeTruthy();
   expect(screen.getByText("4 January 2027")).toBeTruthy();
   expect(screen.getByText("1 February 2027")).toBeTruthy();

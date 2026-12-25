@@ -92,6 +92,14 @@ test("shows each line with its quantity, price and VAT, the job's discounts and 
   expect(screen.getByText("Total").nextSibling!.textContent).toBe("€110.70");
 });
 
+test("Lines, Discounts and Totals are the quotation's sub-sections, each with its Add or Send in its heading's row", async () => {
+  await act(async () => render(editor({ ...actions(), totals: Promise.resolve(TOTALS) })));
+  const head = (name: string) => screen.getByRole("heading", { level: 3, name }).closest("header")!;
+  expect(head("Lines").contains(screen.getByRole("button", { name: "Add Item" }))).toBe(true);
+  expect(head("Discounts").contains(screen.getByRole("button", { name: "Add Discount" }))).toBe(true);
+  expect(head("Totals").contains(screen.getByRole("button", { name: "Send" }))).toBe(true);
+});
+
 test("prices a line at once, and puts the old price back when refused", async () => {
   const given = actions();
   given.onPriceSet.mockResolvedValueOnce({ reason: "item-amount-invalid" } as never);
