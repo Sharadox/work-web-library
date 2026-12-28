@@ -1,0 +1,77 @@
+@use "style/work" as *;
+
+.view,
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+}
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  width: 100%;
+}
+.title {
+  margin: 0;
+  color: $text;
+  font-size: 20px;
+  text-align: start;
+}
+.soft {
+  margin: 0;
+  color: $soft;
+  font-size: 14px;
+}
+.scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+.lines {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  th,
+  td {
+    padding: 8px;
+    border-bottom: 1px solid $line;
+    text-align: end;
+    vertical-align: top;
+    white-space: nowrap;
+  }
+  th {
+    color: $soft;
+    font-size: $label-size;
+    font-weight: 500;
+  }
+  th:first-child,
+  td:first-child {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 160px;
+    text-align: start;
+    white-space: normal;
+  }
+}
+.description {
+  color: $text;
+}
+.links,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+.actions {
+  justify-content: flex-end;
+  gap: 8px;
+}
+.link {
+  color: $text;
+  text-decoration: underline;
+}
