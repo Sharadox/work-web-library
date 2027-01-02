@@ -1,40 +1,1742 @@
-# work-web-library
+# @sharadox/work-web-library
 
 > Work for web applications: quotations, jobs, items, tasks and their dependencies, priorities, dates, holds, approvals, change orders, time entries and each person's feed of tasks.
 
-This file describes the repository itself, for language models and agents.
+Full documentation: https://sharadox.com/en/documentation/work-web-library
 
-- Repository: https://github.com/Sharadox/work-web-library (Sharadox organization; main branch `index`, work on `<feature>.development` → `development` → `index`)
-- Package: `@sharadox/work-web-library`, one entry point per module (`@sharadox/work-web-library/<module>`); README.md lists every export
-- Agents: AGENTS.md (purpose, layout, commands, rules, how its specialist agent works); the workspace guide is https://github.com/Sharadox/sharadox-tool/blob/index/AGENTS.md
-- Commands: pnpm install, pnpm test:unit, pnpm build, pnpm lint, pnpm type-check, pnpm verify
-- License: Sharadox Open Source License (Licença de Código Aberto Sharadox) 0.3.0; LICENSE.md links the binding Portuguese text (source/license/portuguese.md) and the English translation (source/license/english.md)
+Work for web applications: quotations, jobs, items, tasks and their dependencies, priorities, dates, holds, approvals,
+change orders, time entries and each person's feed of tasks.
 
-## What it holds
+- **Generic:** any company that makes things to order configures it (its tax rates, task types and the Roles performing
+  them, item types with base prices and their task templates, job-level tasks, numbering); nothing in it is about one
+  company.
+- **The Database rules:** Postgres tables built with `@sharadox/database-web-library`'s helpers: UUIDv7 ids, the audit
+  columns on every table, one table per type (checked at commit), presence tables for optional values, facts named in
+  the past tense (`quotation_sent`, `task_finished`) from which every state is computed, and triggers refusing
+  impossible combinations.
+- **No other domain library:** a job's client, a visit's address and a quotation's PDF are other libraries' rows
+  (party-web-library, file-web-library), named by id only (`WORK_OUTSIDE_REFERENCES`); the application composing them
+  adds the foreign keys.
+- **States computed from facts:** a quotation, a job, an item, a task and an approval each have a state read from the
+  facts stored about them (`quotation_sent`, `task_hold`…), the first rule that holds; transitions are checked against
+  the state and refused with a kebab-case identifier that an application translates.
+- **Workdays:** dates are `yyyy-mm-dd` in the company's time zone, counted over the company's workdays; durations are
+  workdays of 8 hours, rounded up. "Today" is always passed in, never read from a clock.
+- **Deadlines:** a job's deadline propagates backward through its tasks' dependencies, so every task has its effective
+  deadline D.
+- **Each person's feed:** who sees which task (assignees, Roles, accepted jobs), split into Now, Next, On Hold and
+  Assigned to Others, in one deterministic order: an explicit priority first, then urgent deadlines, then the order in
+  which quotations were accepted.
+- **The estimated finish:** a deterministic list schedule of every open task over the workers' capacity, giving each
+  job the date shown to its client, or "week of" when uncertain.
 
-- Postgres tables (Kysely), migrated by `migrateWork(database, { schema = "platform", accountTable = "account.account", roleTable = "account.role", actorTable = "account.application_account" })`: configuration (tax rates, task types and their Roles, item types with base prices, units and withdrawal cases, task templates and their dependencies, job task templates, terms versions, number sequences), staff members and hourly costs, jobs, items, prices, discounts, quotations (frozen lines with their units, facts sent/viewed/accepted/declined/withdrawn/expired), tasks (dependencies, priorities, dates, assignees, holds, facts, `task_open`), approvals, change orders and time entries. Every table has a UUIDv7 `id` and the audit columns; the actor is the transaction setting `<schema>.actor`.
-- Other libraries' rows (party, address, file) are named by id only: `WORK_OUTSIDE_REFERENCES`.
-- `createTestWorkDatabase()` gives PGlite in memory with the tables and stand-in account tables.
-- Values: `WorkOptions` (currency, prices with or without tax, time zone, numbering), `WorkRefusal`, `nextNumber`, `setSequence`.
-Pure functions (no database, no clock: "today" is passed in; dates are `yyyy-mm-dd` in the company's time zone):
+The state, feed and estimate functions are pure (no database, no clock, no network), so the same functions serve pages,
+API routes and the hourly jobs.
 
-- `task-state`: `readTaskState(facts)` → canceled | finished | on-hold | started | blocked | scheduled | ready; `availableDate(dates)`; types `Blocker`, `TaskState`.
-- `task-transition`: `checkTaskTransition(state, start | finish | hold | resume | reopen | cancel)` → null or a refusal (`task-blocked`…); `TASK_TRANSITIONS`.
-- `quotation-state`: `readQuotationState(facts)`, `checkQuotationTransition(state, send | accept | decline | expire | withdraw | extend)`.
-- `job-state`: `readJobState(facts)` → canceled | closed | delivered | in-progress | booked | accepted | quoted | draft.
-- `item-state`: `readItemState({ canceled, pendingChange, taskStates })` → canceled | pending-change | done | blocked | in-progress | waiting.
-- `approval-state`: `readApprovalState(facts)`, `checkApprovalTransition(state, send | approve | reject | withdraw)`.
-- `workday`: `isWorkday`, `addWorkdays`, `subtractWorkdays`, `nextWorkday`, `durationWorkdays(minutes)` (8-hour workdays, rounded up).
-- `deadline-propagate`: `propagateDeadlines(tasks, { workdays })` → each task's effective deadline D, the job deadline carried backward through the dependencies.
-- `feed-order`: `rankTask`, `compareFeedTasks`, `orderTasks` (the global order), `selectFeed(tasks, { accountId, roleIds, today, deadlineWindowDays, showUpcomingDays, filter })` → { now, next, onHold, assignedToOthers }, `firstPriority` ("Put First").
-- `job-estimate`: `estimateJobs(tasks, { today, workers, workdays, hours, deadlineWindowDays })` → each job's estimated finish (and whether it is uncertain) and each task's start and finish, from a deterministic list schedule.
-- Time: staff members (`createStaffMember`, `linkStaffMember`, `setHourlyCost`…), time entries (`startTimeEntry`, `stopTimeEntry`, `createManualTimeEntry`, `updateTimeEntry`, `deleteTimeEntry`, `listTimeEntries`, `readRunningTimeEntry`; finishing or canceling a task stops its timers), labor cost at the hourly cost of each entry's day (`readJobLabor`, `readTimeByPerson`), and their operations (`createTimeOperations`).
-- `work-configuration-write`: `writeWorkConfiguration(database, { taxRates, defaultTaxRate, taskTypes, itemTypes, jobTasks }, { roleIds })` → { kept } (rows left out but still used, for the platform to retire); `work-configuration-read`: `readWorkConfiguration(database, { currency, roleIds })`; `terms-version-create`, `terms-version-list`.
-- Jobs: `createJob`, `readJob`, `listJobs` (paged, filter by state, client, search), `updateJob`, `addJobNote`/`deleteJobNote`, `setJobPriority`, `setJobStart`, `setJobDeadline`, `setJobFinishEstimate`, `cancelJob` (cancels open tasks, withdraws open approvals and quotations), `deleteJob` (never quoted), `deliverJob`, `closeJob`; refusals such as `job-missing`, `job-canceled`, `job-closed`, `job-quoted`, `job-tasks-open`.
-- Items: `createItem` (base price copied, 8-character Crockford label), `readItem`, `listItems`, `readItemByLabel`, `updateItem`, `setItemPrice` (manual), `resetItemPrice`, `cancelItem` (refused `item-accepted` after acceptance); discounts `createDiscount`, `updateDiscount`, `deleteDiscount` (item or job, basis points or amount).
-- `job-operation`: `createJobOperations(options)` → job-*, item-*, discount-* and configuration-read/update operations (zod input and output, each with its way).
-- Totals and quotations (database): `calculateJobTotals(database, jobId, options)` (active items, discounts, taxes per rate; refuses `item-unpriced`), `freezeQuotation(database, { jobId, validityDays, termsVersionId? }, options)`, `attachQuotationFile`, `sendQuotation` (withdraws the open one), `recordQuotationView`, `acceptQuotation` (proof, the job's tasks, then `onAccepted(transaction, { quotationId, jobId, taskIds })`), `declineQuotation`, `withdrawQuotation`, `expireQuotations` (hourly), `extendQuotation`, `readQuotation`, `listQuotations`; `createQuotationOperations(options)` declares `job-total-read` and `quotation-*` operations.
-- Tasks and the feed from the database: `createItemTasks`, `createJobTasks` (from templates), `readTaskBlockers` (dependency, approval; other libraries' through `readOutsideBlockers`), `readTaskStates`, `createTask`, `readTask`, `listTasks`, `addTaskNote`, `startTask`/`finishTask`/`holdTask`/`resumeTask`/`reopenTask`/`cancelTask` (finishing or canceling the last task delivers the job; starting or resuming with the caller's `accountId` starts their timer, `startTaskTimer`; holding, finishing or canceling stops the task's timers), `assignTask`, `setTaskPriority`, `putTaskFirst`, `setTaskStart`, `setTaskDeadline`, `addTaskDependency`, `readFeedTasks`, `readFeed`, `estimateWork`; operations from `createTaskOperations` (`task-*`, `feed-read`, `feed-estimate-read`).
-- Approvals and change orders: `createApproval`, `updateApproval`, `sendApproval`, `approveApproval` (keeps the proof; a change order's approval applies it), `rejectApproval`, `withdrawApproval`, `readApproval`, `listApprovals`; `createChangeOrder` (adds, removes, reprices items of an accepted job; added items wait in `item_pending_change`), `updateChangeOrder`, `sendChangeOrder`, `readChangeOrder` (lines and the job's exact totals before and after), `applyChangeOrder(transaction, id, { ...workOptions, onApplied })` (makes the added items' tasks, cancels the removed ones', delivers a job left complete, keeps the totals); operations from `createApprovalOperations`.
-- Operations: `run(database, input, context)`; who calls (Account, Roles, person, IP address, user agent) comes only from the trusted `context` (`createOperationContext` from `operation-context`), never from `input`; `quotation-accept`, `approval-approve`, `feed-read`, `task-first-put` and `time-entry-running-read` refuse `caller-missing` without it. `createWorkOperations(options)` (`work-operation-create`) gathers every operation in one registry.
-- Screens (React, `"use client"`, English and Portuguese, interface-web-library pieces; actions are server actions answering null or `{ reason }`; changes show at once and go back when refused; skeletons while data is on its way; inside a `ToastProvider`): `feed-view` (`FeedView`: Now, Next, On Hold, Assigned to Others with section ids, Start, Finish, Hold, Resume, optional Put First and Add Note (`onNoteAdd`), the page's `renderMaterials`, the timer bar), `job-view` (`JobView`, `audience` staff or client), `quotation-editor` (`QuotationEditor`: lines, prices, discounts, VAT per rate, totals, Send), `quotation-client-view` (`QuotationClientView`: accept with the typed name, the terms and the early start choice; decline with a reason), `approval-view` (`ApprovalView`: approve, reject, send, withdraw, change orders' items and totals; `audience` staff or client), `quotation-total`, and `work-words` (`WORK_WORDS`, `say`, `explainWorkRefusal`, `writeMoney`, `writeDay`, `writeQuantity`, `writeRate`).
+## Configuration
+
+Where the tables go and what they reference is given to `migrateWork`:
+
+| Option         | Default                       | Meaning                                                                         |
+| -------------- | ----------------------------- | ------------------------------------------------------------------------------- |
+| `schema`       | `platform`                    | The schema of the tables (made when missing)                                    |
+| `accountTable` | `account.account`             | The accounts' table: acceptances, approvals, assignees and staff members' links |
+| `roleTable`    | `account.role`                | The Roles' table: who performs each task type                                   |
+| `actorTable`   | `account.application_account` | Whoever acts, which the audit columns `created_by`… reference                   |
+
+Give the same options every time: the migrations are checksummed. Who acts is the transaction setting
+`<schema>.actor` (`select set_config('platform.actor', $1, true)`), read by the audit trigger; unset means a system job.
+The functions run with the schema first in the connection's search path (`createDatabase({ schema: "platform" })`).
+
+The functions take `WorkOptions` (`work/type`): the company's `currency`, whether its prices include tax
+(`pricesIncludeTax`), its `timeZone`, `taxRounding` (`line` by default), and how job and quotation numbers are written
+(`numbering`, each a `NumberFormat`: `{ prefix: "LPD-", yearly: true, digits: 4 }` → `LPD-2027-0001`, or
+`{ prefix: "", yearly: true, digits: 1, separator: "/" }` → `2027/1` (the document numbers, one counter per kind and
+year, restarting at 1), or `{ prefix: "", yearly: false, digits: 1 }` → `54`, continuing a count set with
+`setSequence`). `nextNumber(transaction, kind, format, { timeZone, now })` takes the next of any kind
+(`payment-request` too), counted in the `sequence` table so two at once never share one.
+
+The pure functions take the company's settings with each call: `workdays` (`Weekday[]` from
+`@sharadox/time-web-library`), the workday `hours` (`["09:00", "17:00"]`), `deadlineWindowDays` (how near a deadline
+makes a task urgent) and `showUpcomingDays` (how far ahead Next shows scheduled tasks).
+
+## Example
+
+```ts
+import { availableDate, readTaskState } from "@sharadox/work-web-library/task-state";
+import { checkTaskTransition } from "@sharadox/work-web-library/task-transition";
+import { propagateDeadlines } from "@sharadox/work-web-library/deadline-propagate";
+import { selectFeed } from "@sharadox/work-web-library/feed-order";
+import { estimateJobs } from "@sharadox/work-web-library/job-estimate";
+
+const workdays = ["monday", "tuesday", "wednesday", "thursday", "friday"] as const;
+const today = "2027-01-04";
+
+const state = readTaskState({ ...facts, availableOn: availableDate([jobStart, taskStart, appointmentDay]), today });
+const refusal = checkTaskTransition(state, "start"); // null, or "task-blocked"…
+
+const deadlines = propagateDeadlines(tasks, { workdays });
+const feed = selectFeed(
+  tasks.map((task) => ({ ...task, deadline: deadlines.get(task.id) ?? null })),
+  { accountId, roleIds, today, deadlineWindowDays: 7, showUpcomingDays: 14 },
+);
+
+const { jobs } = estimateJobs(openTasks, {
+  today,
+  workers,
+  workdays,
+  hours: ["09:00", "17:00"],
+  deadlineWindowDays: 7,
+});
+```
+
+## Tables
+
+All in the schema given (`platform`), each with `id` (UUIDv7) and `created_at`, `created_by`, `last_updated_at`,
+`last_updated_by`; foreign keys `ON DELETE CASCADE` unless marked **RESTRICT**. "(1)" is exactly one per thing, checked
+at commit.
+
+| Area          | Tables                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Configuration | `tax_rate` (identifier, basis points); `task_type` with `task_type_role` (→ `roleTable`), `task_type_duration`, `task_type_visit`, `task_type_before_acceptance`, `task_type_labor`, `task_type_gate_delivery`; `item_type` (tax rate **RESTRICT**) with `item_type_base_price`, a unit (1: `item_type_unit_piece`, `_meter`, `_square_meter`) and a withdrawal case (1: `item_type_withdrawal_excluded`, `_service`, `_standard`); `task_template` and `task_template_dependency` (same item type, no loops); `job_task_template` with `_after_items`, `_optional`, `_dependency` (no loops); `terms_version` (immutable; its PDF a file id); `sequence` |
+| Staff         | `staff_member` (a name kept for labor history), `staff_member_account` (→ `accountTable`), `staff_member_hourly_cost` (from a date)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Jobs          | `job` (client party id, number, title), `job_note`, `job_address`, `job_priority`, `job_start`, `job_deadline`, `job_finish_estimate_manual`, facts `job_canceled`, `job_delivered`, `job_closed`                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Items         | `item` (type **RESTRICT**, position, description, quantity `numeric(12,3)`), `item_price` (unit amount, tax rate), `item_price_manual`, `item_canceled`, `item_label` (8 Crockford base-32 characters); `discount` with a target (1: `discount_item`, `discount_job`) and a kind (1: `discount_percentage`, `discount_amount`)                                                                                                                                                                                                                                                                                                                            |
+| Quotations    | `quotation` (version per job, number, valid until, net + tax = total), `quotation_tax` (per rate), `quotation_line` (the item frozen, **RESTRICT**) with its unit (1: `quotation_line_unit_piece`, `_meter`, `_square_meter`, written as the line is made), `quotation_line_discount`, `quotation_discount`, `quotation_file`, `quotation_terms`; facts `quotation_sent`, `quotation_viewed`, `quotation_accepted` (+ `_by`, `_account`, `_early_start`), `quotation_declined` (+ `_reason`), `quotation_withdrawn`, `quotation_expired`. One open sent quotation per job                                                                                 |
+| Tasks         | `task` (task type **RESTRICT**, position) of an item or of the job (1: `task_item`, `task_job`), `task_after_items`, `task_note`, `task_template_origin`, `task_job_template_origin` (**RESTRICT**), `task_dependency` (same job, no loops), `task_priority`, `task_start`, `task_deadline`, `task_assignee`, `task_hold`, facts `task_started`, `task_finished`, `task_canceled`, `task_reopened`, and `task_open` (kept by triggers)                                                                                                                                                                                                                    |
+| Approvals     | `approval` with `approval_description`, `approval_item`, a kind (1: `_material`, `_sample`, `_design`, `_change_order`), `approval_blocks_task`, facts `approval_sent`, `approval_approved` (+ `_by`, `_account`), `approval_rejected`, `approval_withdrawn`                                                                                                                                                                                                                                                                                                                                                                                              |
+| Change orders | `change_order`, `change_order_approval`, `change_order_item_added`, `change_order_item_removed`, `change_order_price_changed`, `item_pending_change`, `change_order_applied` (nothing changes once applied) with the job's total kept before and after it (`change_order_applied_total_before`, `_after`)                                                                                                                                                                                                                                                                                                                                                 |
+| Time          | `time_entry` (staff member **RESTRICT**), `time_entry_end`, `time_entry_running` (one per staff member; ending stops it), `time_entry_manual`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+
+Deleting an Account deletes only its link rows (`quotation_accepted_account`, `approval_approved_account`,
+`staff_member_account`, `task_assignee`); the proofs and the labor history keep their copies.
+
+## API
+
+Each export has its own entry point (`@sharadox/work-web-library/<name>`). Functions take a `Kysely<WorkDatabase>` and
+throw `WorkRefusal` (with a `reason`) when they refuse; anything else thrown is a crash.
+
+### Database
+
+- **`work-migration`** `createWorkMigrations(options?)` → `Migration[]`; `WORK_MIGRATION_TABLE` (`work_migration`);
+  `WORK_TABLES`; `WORK_OUTSIDE_REFERENCES` (`{ table, column, references, onDelete }`: `job.client_party_id` → `party`,
+  `job_address.address_id` → `address`, `quotation_file.file_id` and `terms_version.file_id` → `file`, each
+  `restrict`). Type `WorkMigrationOptions`.
+- **`work-migrate`** `migrateWork(database, options?)` → names applied: creates the schema when missing and applies the
+  migrations there, forward only, behind a lock, then puts the connection's search path back.
+- **`work-database`** (types) `WorkDatabase` and each table's row type.
+- **`test-work-database`** `createTestWorkDatabase()` → `{ database, close, createAccount, createRole, createActor,
+deleteAccount }`: PGlite in memory with the tables in `platform` and stand-ins for `account.account`, `account.role`
+  and `account.application_account`, for tests.
+
+### Values
+
+- **`work`** `EXAMPLE_WORK_OPTIONS`, `currentTime(options)`, `currentDay(options)` (today in the company's time zone), the text limits (`TITLE_MAXIMUM_LENGTH`…); types
+  `WorkOptions`, `NumberFormat` in `work/type`.
+- **`work-operation`** `declareOperation(operation)`; type `WorkOperation` (`{ name, way, description, input, output,
+run(database, input, context) }`, zod schemas), `WorkOperationWay`.
+- **`operation-context`** `createOperationContext(known?)` → `OperationContext` (`{ accountId, roleIds, person,
+ipAddress, userAgent }`, nobody unless told), `requireCallerAccount(context)`, `requireCallerProof(context)` (refusal
+  `caller-missing`); types in `operation-context/type`. **Who calls is never input:** an operation's `input` is what an
+  agent or a browser sends, so an operation acting for the caller (`feed-read`, `task-first-put`,
+  `time-entry-running-read`) or keeping a proof of them (`quotation-accept`, `approval-approve`) reads the Account,
+  Roles, person, address and browser from the context the application fills from the session and the request.
+- **`work-operation-create`** `createWorkOperations(options: WorkOperationsOptions)` → every operation below in one
+  registry (the job, quotation, task, approval and time operations; no two share a name).
+- **`money-read`** `readMoney(value, currency)`: an amount column as `Money`.
+- **`work-refusal`** `WorkRefusal(reason, detail?)`, `isWorkRefusal`.
+- **`number-next`** `nextNumber(database, kind, format, { timeZone, now })` → the next display number of a kind
+  (`job`, `quotation`), counted per year when the format is yearly; `writeNumber(format, year, value)`.
+- **`sequence-set`** `setSequence(database, { identifier, lastValue })`: where a count stands (`quotation` at 53).
+  Refusal: `sequence-invalid`.
+
+Each export has its own entry point (`@sharadox/work-web-library/<name>`), its types at `<name>/type`. Dates are
+`yyyy-mm-dd` strings in the company's time zone.
+
+### States
+
+- **`task-state`** `readTaskState(facts: TaskFacts)` → `TaskState`: `canceled`, `finished`, `on-hold`, `started`,
+  `blocked` (a blocker exists), `scheduled` (available after today), otherwise `ready`. `availableDate(dates)` → the
+  latest date given or null (the latest of `job_start`, `task_start` and the appointment's day). `TASK_STATES`. Types
+  `TaskFacts`, `TaskState`, `OpenTaskState`, `Blocker` (`{ kind, subjectId, expectedOn }`), `BlockerKind`
+  (`dependency`, `material`, `approval`, `payment`, `appointment`).
+- **`task-transition`** `checkTaskTransition(state, transition)` → null when allowed, else a `TaskTransitionRefusal`:
+  `task-canceled`, `task-finished`, `task-started`, `task-blocked`, `task-scheduled`, `task-on-hold`,
+  `task-not-finished`, `task-not-on-hold`. `TASK_TRANSITIONS`: start from ready; finish from ready or started (finishing
+  a ready task also writes `task_started`); hold from ready, started, scheduled or blocked; resume from on hold; reopen
+  from finished; cancel from any open state.
+- **`quotation-state`** `readQuotationState(facts)` → `draft`, `sent`, `accepted`, `declined`, `expired` or
+  `withdrawn`. `checkQuotationTransition(state, "send" | "accept" | "decline" | "expire" | "withdraw" | "extend")` →
+  null or `quotation-not-draft`, `quotation-not-sent`, `quotation-not-expired`, `quotation-not-open`.
+  `QUOTATION_STATES`, `QUOTATION_TRANSITIONS` (accept, decline and expire only from sent; extend only from expired;
+  withdraw from draft or sent: an expired one is no longer open, so a new version needs no withdrawal).
+- **`job-state`** `readJobState(facts)` → `canceled`, `closed`, `delivered`, `in-progress`, `booked` (accepted, its
+  start after today, no task started), `accepted`, `quoted`, `draft`. `JOB_STATES`.
+- **`item-state`** `readItemState({ canceled, pendingChange, taskStates })` → `canceled`, `pending-change`, `done`
+  (every task finished, canceled ones aside, at least one finished), `blocked` (a task blocked, none ready or started),
+  `in-progress` (a task started, or one finished with others open), `waiting`. `ITEM_STATES`.
+- **`approval-state`** `readApprovalState(facts)` → `draft`, `sent`, `approved`, `rejected`, `withdrawn`.
+  `checkApprovalTransition(state, "send" | "approve" | "reject" | "withdraw")` → null or `approval-not-draft`,
+  `approval-not-sent`, `approval-not-open`. `APPROVAL_STATES`, `APPROVAL_TRANSITIONS`.
+
+### Dates
+
+- **`workday`** `isWorkday(date, workdays)`, `addWorkdays(date, count, workdays)` (negative goes back),
+  `subtractWorkdays(date, count, workdays)`, `nextWorkday(date, workdays)` (the date itself when it is one),
+  `durationWorkdays(minutes)` (`ceil(minutes / 480)`, 0 for none), `WORKDAY_MINUTES`. An empty `workdays` throws
+  `RangeError`.
+- **`deadline-propagate`** `propagateDeadlines(tasks: DeadlineTask[], { workdays })` → `Map<taskId, date>`, absent when
+  no deadline applies: the earliest of the task's own deadline, its job's, and for each dependent `D(dependent) −
+duration(dependent)` workdays. A cycle is cut where it closes.
+
+### Feed
+
+- **`feed-order`**
+  - `rankTask(task, { today, deadlineWindowDays })` → `FeedEntry` `{ task, priority, deadline, urgent, blockers }`:
+    P = `jobPriority + taskPriority`; urgent when D is at most `deadlineWindowDays` away (overdue included).
+  - `compareFeedTasks(a, b)`: started first, P descending, urgent first, D ascending (absent last), A ascending (accepted,
+    else sent, else the job's creation), job number, item position (job tasks after), task position, id.
+  - `orderTasks(tasks, options)` → `FeedEntry[]` in that order, over every task (the estimate's order).
+  - `selectFeed(tasks, { accountId, roleIds, today, deadlineWindowDays, showUpcomingDays, filter? })` →
+    `{ now, next, onHold, assignedToOthers }`. Assigned tasks are their assignees' alone (others with the Role get
+    them in `assignedToOthers`, by job number and position); unassigned ones need one of the person's Roles and an
+    accepted job, or a task type allowed before acceptance. Now: started, then ready. Next: blocked, and scheduled
+    within `showUpcomingDays`, by the earliest date they could become ready (the latest of the available date and the
+    blockers' expected dates; unknown last), then Now's keys. `filter`: `taskTypeIds`, `roleIds`, `jobIds`,
+    `clientIds`, `from` (drops tasks whose deadline is before it), `to` (drops tasks available only after it).
+  - `firstPriority(entries, jobPriority)` → the `task_priority` that puts a task first ("Put First").
+  - Types `FeedTask`, `FeedEntry`, `Feed`, `FeedFilter`, `FeedOrderOptions`, `FeedSelectOptions`.
+
+- **`feed-task-read`** `readFeedTasks(database, options: FeedOptions)` → `EstimateTask[]`: every open task
+  (`task_open`) of jobs not canceled and items neither canceled nor pending a change, with its job's number, client,
+  priority and times (accepted; the open quotation's sending; created), the Roles of its task type, assignees, state,
+  priorities, D (`propagateDeadlines` with `task_type_duration`), available date, blockers, before-acceptance, the open
+  tasks it waits for, its duration, its materials' expected day (from the material blockers) and outside date. Type
+  `FeedOptions` (`TaskOptions` plus `workdays`, `hours`, `deadlineWindowDays`, `showUpcomingDays`).
+- **`feed-read`** `readFeed(database, { accountId, roleIds, filter? }, options)` → `selectFeed`'s `Feed`. Type
+  `FeedReadInput`. Benchmark: 2,004 open tasks and 50 accounts on PGlite, about 115 ms.
+- **`work-estimate`** `estimateWork(database, { workers }, options)` → `estimateJobs`'s `Estimate` over the open
+  tasks of accepted jobs (`job_finish_estimate_manual` is the platform's to show over it).
+
+### Estimate
+
+- **`job-estimate`** `estimateJobs(tasks: EstimateTask[], { today, workers, workdays, hours, deadlineWindowDays })` →
+  `{ jobs: { jobId, finishOn, uncertain }[], tasks: Map<taskId, { startOn, finishOn }> }`. Tasks in the global order
+  (dependencies first) go to the worker who finishes them first (their assignees, else anyone with one of the task
+  type's Roles), filling each worker's workdays (the hours, absences aside), never before today, their dependencies'
+  finish, their available date, their materials (`materialExpectedOn`: null arrived, a date, or `"unknown"`: 7 days
+  and uncertain) and their appointment. A started task has half its duration left; a task nobody can do sits at its
+  earliest workday and makes its job uncertain. Types `EstimateTask`, `Worker`, `WorkerAbsence`, `EstimateOptions`,
+  `TaskEstimate`, `JobEstimate`, `Estimate`.
+
+### Time
+
+Staff members, time entries and labor cost. Times are `Date`s; days are `yyyy-mm-dd` in the company's time zone;
+`options` is `WorkOptions` (only `currency`, `timeZone` and `now` are read).
+
+- **`staff-member`** `normalizeStaffMemberName(name)` (trimmed, 1 to 200: `staff-member-name-invalid`),
+  `STAFF_MEMBER_NAME_MAXIMUM_LENGTH`, `selectStaffMembers(database)`, `toStaffMember(row)`; types `StaffMember`
+  (`{ id, name, accountId, createdAt }`), `HourlyCost` (`{ id, staffMemberId, amount: Money, effectiveFrom }`).
+- **`staff-member-create`** `createStaffMember(database, { name, accountId? })` → id. The platform copies the
+  Account's Name. Refusals: `staff-member-name-invalid`, `account-taken`.
+- **`staff-member-update`** `updateStaffMember(database, { staffMemberId, name })` (the platform calls it whenever a
+  linked Account's Name changes). Refusals: `staff-member-name-invalid`, `staff-member-missing`.
+- **`staff-member-link`** `linkStaffMember(database, { staffMemberId, accountId })` (again: nothing changes).
+  Refusals: `staff-member-missing`, `staff-member-linked`, `account-taken`.
+- **`staff-member-unlink`** `unlinkStaffMember(database, staffMemberId)`, keeping the name and the time. Refusal:
+  `staff-member-missing`.
+- **`staff-member-read`** `readStaffMember(database, staffMemberId)` → `StaffMember` or null.
+- **`staff-member-list`** `listStaffMembers(database)` → every one, by name.
+- **`account-staff-member-read`** `readAccountStaffMember(database, accountId)` → the Account's `StaffMember` or null.
+- **`hourly-cost-set`** `setHourlyCost(database, { staffMemberId, amount, effectiveFrom })`, replacing the one of that
+  date. Refusals: `hourly-cost-invalid`, `date-invalid`, `staff-member-missing`.
+- **`hourly-cost-list`** `listHourlyCosts(database, staffMemberId, { currency })` → `HourlyCost[]`, the oldest first.
+- **`time-entry`** `selectTimeEntries(database)`, `toTimeEntry(row, now)`, `readTimeEntry(database, id, now)`,
+  `isTaskClosed`, `lockStaffMember` (`staff-member-missing`), `lockTask` (`task-missing`),
+  `checkManualTime(startedAt, minutes, now)`, `TIME_ENTRY_START`, `TIME_ENTRY_MINUTES_MAXIMUM` (1440); types
+  `TimeEntry` (`{ id, taskId, jobId, staffMemberId, staffMemberName, startedAt, endedAt, minutes, running, manual,
+labor }`: minutes rounded, up to now while running) and `TimeEntryFilter`.
+- **`time-entry-start`** `startTimeEntry(database, { taskId, staffMemberId }, options)` → id. Refusals:
+  `staff-member-missing`, `task-missing`, `task-closed` (finished or canceled), `time-entry-running` (one per person).
+- **`time-entry-stop`** `stopTimeEntry(database, { staffMemberId }, options)` → the ended `TimeEntry`. Refusals:
+  `staff-member-missing`, `time-entry-not-running`.
+- **`time-entry-create`** `createManualTimeEntry(database, { taskId, staffMemberId, startedAt, minutes }, options)` →
+  id, on any task (finished ones too). Refusals: `time-entry-start-invalid`, `time-entry-minutes-invalid` (whole, 1 to
+  1440), `time-entry-future` (ending after now), `staff-member-missing`, `task-missing`.
+- **`time-entry-update`** `updateTimeEntry(database, { timeEntryId, startedAt?, minutes?, endedAt? }, options)`: a
+  typed-in entry's start and minutes, a timed one's end. Refusals: `time-entry-missing`, `time-entry-running`,
+  `time-entry-manual`, `time-entry-not-manual`, `time-entry-end-invalid`, `time-entry-future`, and those of creating.
+- **`time-entry-delete`** `deleteTimeEntry(database, timeEntryId)`. Refusal: `time-entry-missing`.
+- **`time-entry-list`** `listTimeEntries(database, { taskId?, jobId?, staffMemberId?, from?, to? }, options)` →
+  `TimeEntry[]`, the latest start first. Refusals: `date-invalid`, `date-range-invalid`.
+- **`running-time-entry-read`** `readRunningTimeEntry(database, staffMemberId, options)` → the timer bar's entry or
+  null.
+- **`time-cost`** `costTime(database, entries, options)` → `TimeCostLine[]` (`{ staffMemberId, staffMemberName,
+minutes, cost, uncostedMinutes }`, by name): each entry at the hourly cost effective on its day (the latest
+  `effective_from` on or before it); none known counts in `uncostedMinutes`; each line rounded once, half up. Types
+  `TimeCostLine`, `JobLabor`, `TimeReport`, `TimeReportLine`.
+- **`job-labor-read`** `readJobLabor(database, jobId, options)` → `JobLabor` (`{ jobId, staffMembers, minutes, cost,
+uncostedMinutes }`): the time on the job's tasks whose task type has `task_type_labor`, for Profit per Job. Refusal:
+  `job-missing`.
+- **`time-by-person-read`** `readTimeByPerson(database, { from, to }, options)` → `TimeReport` (each person's
+  minutes, `laborMinutes`, `cost`, `laborCost` and `uncostedMinutes`, and the totals; an entry counts whole on the day
+  it starts). Refusals: `date-invalid`, `date-range-invalid`.
+
+**The one rule for time and its cost**, in every report (Time per Person, Profit per Job's labor, a job's labor):
+
+- **Minutes** are the sum of the time entries' minutes (a running one up to now); **labor minutes** the part on
+  tasks whose task type counts as labor (`task_type_labor`; the time spent ordering materials, for example, isn't).
+- **Cost** is each entry's minutes × the hourly cost effective on the entry's day, summed exactly per person and
+  divided by 60 once, rounded once (half up) per person (`costTime`); minutes on a day before any hourly cost count in
+  `uncostedMinutes` and add nothing.
+- Time per Person's `cost` is what every minute cost; its `laborCost` is the labor minutes' cost by the same rule, the
+  labor Profit per Job counts (`readJobLabor` runs the same `costTime` on the job's labor entries). A person with time
+  only on tasks that aren't labor has a cost but no labor minutes and no labor cost.
+- **`time-operation`** `createTimeOperations(options)` → `time-entry-start` (create), `time-entry-stop` (write),
+  `time-entry-create` (create), `time-entry-update` (write), `time-entry-delete` (delete), `time-entry-list` (read; at
+  least one filter), `time-entry-running-read` (read: the caller's own timer bar, the Account from the trusted context), `staff-list`, `staff-read` (with its hourly costs) (read), `staff-create`, `staff-update`,
+  `staff-link`, `staff-unlink`, `staff-hourly-cost-set` (write), `report-time-read`, `job-labor-read` (read).
+
+### Configuration
+
+- **`work-configuration-write`** `writeWorkConfiguration(database, configuration: WorkConfiguration, { roleIds })` →
+  `{ kept: { table, identifier }[] }`: syncs the company's declared tax rates, task types (their Roles named through
+  `roleIds`, duration, visit, before-acceptance, labor and delivery-gate marks), item types (base price, unit, tax
+  rate, or `defaultTaxRate`, withdrawal case, task templates in order with their `after` dependencies) and job-level
+  tasks (`after: "items-done"` or other job tasks, optional), all or nothing, adding and updating by identifier (a
+  template by its key). What is left out is deleted unless other rows still need it (items of a type, tasks made
+  from a template, rows naming a tax rate or task type): those come back in `kept` (a template as `item-type/key`) for
+  the platform to mark retired. A changed base price (or tax rate) is copied to every item of the type without
+  `item_price_manual`, not canceled, on a job neither canceled nor with an open or accepted quotation. Refusals:
+  `identifier-invalid`, `identifier-duplicate`, `tax-rate-invalid`, `duration-invalid`, `price-invalid`,
+  `role-unknown`, `task-type-unknown`, `tax-rate-unknown`, `template-unknown`, `template-loop`. `UNIT_TABLES`,
+  `WITHDRAWAL_TABLES`, `TASK_TYPE_MARKS`. Types in `work-configuration-write/type`: `WorkConfiguration`,
+  `TaxRateConfiguration`, `TaskTypeConfiguration`, `ItemTypeConfiguration`, `TaskTemplateConfiguration`,
+  `JobTaskConfiguration`, `ItemUnit` (`unit`, `meter`, `square-meter`), `ItemWithdrawal`
+  (`excluded-personalized`, `service`, `standard`), `KeptRow`, `WorkConfigurationWritten`.
+- **`work-configuration-read`** `readWorkConfiguration(database, { currency, roleIds? })` → `WorkConfiguration`:
+  every row as it stands (kept ones too), lists in the order made, templates in their positions, each item type's
+  tax rate named, flags only when set, Roles named through `roleIds` (in alphabetical order; an unnamed id stays an
+  id), base prices in `currency`.
+- **`work-configuration-example`** `EXAMPLE_WORK_CONFIGURATION`: two tax rates, three task types (Roles `workshop`,
+  `installer`), a curtain with a base price and three ordered tasks, a service, two job tasks; for tests.
+- **`terms-version-create`** `createTermsVersion(database, { identifier, localeIdentifier, sha256, fileId })` → id: a
+  quotation terms PDF per language, never changed. Refusals: `terms-version-taken`, `terms-version-invalid`. Types
+  `TermsVersionInput`, `TermsVersion`.
+- **`terms-version-list`** `listTermsVersions(database, { localeIdentifier? })` → `TermsVersion[]`, oldest first.
+
+### Jobs
+
+Changes to a job lock its row for the transaction; changes refuse `job-missing`, `job-canceled` and `job-closed`
+unless said otherwise. Dates are `yyyy-mm-dd`.
+
+- **`job-create`** `createJob(database, { clientPartyId, title, addressId?, note?, priority?, startOn?, deadlineOn? },
+options: WorkOptions)` → `{ jobId, number }` (the next `job` number of `options.numbering.job`). Refusals:
+  `title-invalid`, `note-invalid`, `priority-invalid`, `date-invalid`. Type `JobCreateInput`.
+- **`job-read`** `readJob(database, jobId, options)` → `Job | null`: the summary (state from `readJobState` on today in
+  the company's time zone), address, cancel reason, notes, job discounts, counts (`items` not canceled, `tasks`,
+  `openTasks`, `quotations`).
+- **`job-list`** `listJobs(database, { state?, clientPartyId?, search?, cursor?, limit? }, options)` →
+  `Page<JobSummary>`, newest first (`readPage`); `search` matches every word in the number or title. Type
+  `JobListInput`.
+- **`job-select`** `selectJobs(database)`, `toJobSummary(row, today)`, `jobStateExpression(today)` (the job state
+  rules in SQL, for filters); types `JobSummary`, `Job`, `WorkNote`, `Discount` in `job-select/type`.
+- **`job-update`** `updateJob(database, { jobId, title?, addressId? })` (null removes the address). Refusal:
+  `title-invalid`.
+- **`job-note-add`** `addJobNote(database, { jobId, text })` → note id, whatever the job's state. Refusals:
+  `note-invalid`, `job-missing`. **`job-note-delete`** `deleteJobNote(database, { jobId, noteId })`. Refusal:
+  `note-missing`.
+- **`job-priority-set`** `setJobPriority(database, { jobId, priority })`; **`job-start-set`**
+  `setJobStart(database, { jobId, startOn })`; **`job-deadline-set`** `setJobDeadline(database, { jobId, deadlineOn })`;
+  **`job-finish-estimate-set`** `setJobFinishEstimate(database, { jobId, finishOn })`: null removes each. Refusals:
+  `priority-invalid`, `date-invalid`. All through **`job-value-set`** `setJobValue(database, jobId, { table, column,
+value })`.
+- **`job-cancel`** `cancelJob(database, { jobId, reason })`: writes `job_canceled` and, in the same transaction,
+  `task_canceled` for its open tasks, `approval_withdrawn` for its draft or sent approvals and `quotation_withdrawn`
+  for its draft or sent quotations. Refusals: `reason-invalid`, `job-delivered`.
+- **`job-delete`** `deleteJob(database, jobId)`: a job never quoted, with everything it holds. Refusals: `job-missing`,
+  `job-quoted`, `job-in-use` (another library's rows name it).
+- **`job-deliver`** `deliverJob(database, jobId)`: by hand. Refusals: `job-delivered`, `job-not-accepted`,
+  `job-tasks-open` (detail `taskIds`).
+- **`job-close`** `closeJob(database, jobId)`. Refusal: `job-not-delivered`.
+- **`job-lock`** `lockJob(database, jobId, { open? })` → `LockedJob` (`canceled`, `closed`, `delivered`, `accepted`,
+  `quoted`).
+
+### Items and discounts
+
+Changing an item refuses `item-missing`, `job-canceled`, `job-closed`, `item-canceled` and `item-accepted` (its job's
+quotation is accepted: a change order changes it; an item a change order adds, `item_pending_change`, may change
+until approved). Amounts are integer minor units; totals are computed elsewhere.
+
+- **`item-create`** `createItem(database, { jobId, itemType, description, quantity })` → `{ itemId, labelCode }`:
+  after the job's other items, its price copied from the type's base price and tax rate when it has one, a new label
+  code (8 Crockford base-32 characters, drawn again on a collision). Refusals: `item-type-unknown`,
+  `description-invalid`, `quantity-invalid` (above 0, at most 999,999,999, 3 decimals), `job-missing`,
+  `job-canceled`, `job-closed`. `createLabelCode()`, `LABEL_ALPHABET`.
+- **`item-read`** `readItem(database, itemId, currency)` → `Item | null`; **`item-list`** `listItems(database, jobId,
+currency)` → `Item[]` in order (canceled ones marked); **`item-label-read`** `readItemByLabel(database, code,
+currency)` → `Item | null`, and `normalizeLabelCode(code)` (upper case, no spaces or hyphens, O as 0, I and L as 1).
+  Type `Item` in `item-select/type`, read by **`item-select`** `readItems(database, where, currency)`.
+- **`item-update`** `updateItem(database, { itemId, description?, quantity? })`.
+- **`item-price-set`** `setItemPrice(database, { itemId, unitAmount })`: writes `item_price_manual`. Refusal:
+  `price-invalid`.
+- **`item-price-reset`** `resetItemPrice(database, itemId)`: deletes `item_price_manual` and copies the base price
+  again (no price when the type has none).
+- **`item-cancel`** `cancelItem(database, itemId)`.
+- **`item-base-price-copy`** `copyBasePrice(database, { itemId } | { itemTypeId })`.
+- **`item-lock`** `lockItem(database, itemId)` → `{ id, jobId, itemTypeId }`.
+- **`discount-create`** `createDiscount(database, { itemId | jobId, description, basisPoints | amount })` → id.
+  Refusals: `discount-invalid` (not exactly one target and one value; basis points 1–10,000, an amount above 0),
+  `description-invalid`, `item-missing`, `job-missing`, `job-accepted` (a job discount once accepted) and the item
+  refusals. Types `DiscountCreateInput`, `DiscountValue`.
+- **`discount-update`** `updateDiscount(database, { discountId, description?, basisPoints?, amount? })` (a value given
+  replaces the other kind); **`discount-delete`** `deleteDiscount(database, discountId)`. Refusal:
+  `discount-missing`, and those of its item or job.
+- **`discount-select`** `readDiscounts(database, "item" | "job", ids, currency)` → `Map<id, Discount[]>`.
+- **`discount-lock`**, **`discount-value-write`**: the checks and writes the discount functions share.
+
+### Shared checks
+
+- **`value-check`** `checkText(value, maximum, reason)`, `checkDate(value)` (`date-invalid`), `checkPriority(value)`
+  (`priority-invalid`), `checkAmount(value, reason, minimum?)`, `checkQuantity(value)` (`quantity-invalid`),
+  `IDENTIFIER_PATTERN`: the one module for typed texts, dates and priorities, used by every function.
+- **`test-job-fixture`** the shared test fixtures, rows written directly: `addTestTaxRate(database, basisPoints?)`,
+  `addTestItemType(database, { taxRateId, unit?, withdrawal?, basePrice? })`, `addTestDiscount(database, discount,
+{ item_id } | { job_id })`, `addTestQuotation(database, jobId, facts)`, `addTestTask(database, { jobId } | { itemId },
+taskTypeId, facts)`, `addTestApproval(database, jobId, { sent?, approved? })`; `createTestQuotationJob` and
+  `createTestApprovalJob` are made from them.
+
+### Job operations
+
+- **`job-operation`** `createJobOperations(options: JobOperationOptions)` (`WorkOptions` and `roleIds`) → the
+  operations, each `{ name, way, description, input, output, run }`:
+
+| Operation          | Way    | Operation              | Way    |
+| ------------------ | ------ | ---------------------- | ------ |
+| `job-list`         | read   | `item-list`            | read   |
+| `job-read`         | read   | `item-read`            | read   |
+| `job-create`       | create | `item-create`          | create |
+| `job-update`       | write  | `item-update`          | write  |
+| `job-cancel`       | write  | `item-price-set`       | write  |
+| `job-delete`       | delete | `item-price-reset`     | write  |
+| `job-priority-set` | write  | `item-cancel`          | write  |
+| `job-start-set`    | write  | `item-label-read`      | read   |
+| `job-deadline-set` | write  | `discount-create`      | create |
+| `job-estimate-set` | write  | `discount-update`      | write  |
+| `job-note-add`     | write  | `discount-delete`      | delete |
+| `job-note-delete`  | write  | `configuration-read`   | read   |
+|                    |        | `configuration-update` | write  |
+
+`configuration-update` takes any of the sections (`taxRates`, `defaultTaxRate`, `taskTypes`, `itemTypes`,
+`jobTasks`), keeps the others as read, and answers `{ kept }`.
+
+### Totals and quotations
+
+Amounts are money-web-library's `Money` (integer minor units in `options.currency`); the arithmetic is its
+`calculateTotals` and `applyDiscounts`. Every function changing several rows runs in one transaction (joining the
+caller's), checks the quotation's transition with `checkQuotationTransition`, and turns the tables' own refusals into a
+`WorkRefusal` with `databaseErrorCode` in its detail. Rendering, storing and emailing the PDF are the application's.
+
+- **`job-total-calculate`** `calculateJobTotals(database, jobId, options)` → `JobTotals`: the active items (neither
+  `item_canceled` nor `item_pending_change`) in position order, each `{ itemId, position, description, quantity,
+taxBasisPoints, unitAmount, amount, discounts, discount, jobDiscount, net, tax, total }`, the job's `discounts`
+  (`{ discountId, description, basisPoints | null, amount }`, percentages then amounts, in the order made), the
+  totals and `taxes` per rate (highest first). Prices with or without tax and `taxRounding` from the options.
+  Refusals: `job-missing`, `item-unpriced` (detail `itemId`).
+- **`quotation-freeze`** `freezeQuotation(database, { jobId, validityDays, termsVersionId? }, options)` →
+  `{ quotationId, version, number, validUntil }`: a draft, the job's next version, its number from
+  `nextNumber(…, "quotation", options.numbering.quotation)`, valid until today + `validityDays` in the company's time
+  zone, with its frozen `quotation_line`s, `quotation_line_discount`s, `quotation_discount`s, `quotation_tax` per rate
+  and `quotation_terms`. Refusals: `validity-invalid` (0–3650 whole days), `job-missing`, `job-canceled`,
+  `job-accepted` (an accepted job changes through change orders), `item-unpriced`, `job-empty`, `terms-missing`,
+  `quotation-number-taken`.
+- **`quotation-file-attach`** `attachQuotationFile(database, { quotationId, fileId, sha256 })`: the rendered PDF of a
+  draft. Refusals: `quotation-missing`, `quotation-not-draft`, `quotation-file-attached`, `file-invalid`.
+- **`quotation-send`** `sendQuotation(database, quotationId, options)` → `{ withdrawnQuotationId }`: writes
+  `quotation_sent` and, in the same transaction, `quotation_withdrawn` for the job's open sent one. Refusals:
+  `quotation-missing`, `quotation-not-draft`, `job-canceled`, `job-accepted`, `quotation-expired` (its day already
+  passed), `quotation-open-exists`.
+- **`quotation-view-record`** `recordQuotationView(database, { quotationId, ipHash })`: one `quotation_viewed` each
+  time the client opens it. Refusals: `quotation-missing`, `quotation-not-sent` (a draft), `ip-hash-invalid`.
+- **`quotation-accept`** `acceptQuotation(database, { quotationId, accountId, person: { name, identifier, email },
+typedName, ipAddress, userAgent, earlyStart }, options)` → `{ quotationId, jobId, taskIds }`: only a sent one until
+  the end of `valid_until` in the company's time zone; stores the proof (`quotation_accepted` with the terms' and PDF's
+  SHA-256, `quotation_accepted_by`, `quotation_accepted_account`, `quotation_accepted_early_start`), makes the job's
+  tasks (`createJobTasks`, optional ones aside), then calls `options.onAccepted?.(transaction, accepted)` in the same
+  transaction (payment requests, commissions, optional tasks; its throw undoes it all).
+  Refusals: `quotation-missing`, `quotation-expired`, `quotation-not-sent`, `job-canceled`, `quotation-incomplete`
+  (no PDF or no terms), `acceptance-invalid`, `account-missing`. Types `QuotationAcceptInput`,
+  `QuotationAcceptOptions`, `QuotationAccepted`.
+- **`quotation-decline`** `declineQuotation(database, { quotationId, reasonText? })`. Refusals: `quotation-missing`,
+  `quotation-not-sent`, `reason-invalid`.
+- **`quotation-withdraw`** `withdrawQuotation(database, quotationId)`. Refusals: `quotation-missing`,
+  `quotation-not-open`.
+- **`quotation-expire`** `expireQuotations(database, options)` → the ids expired: the hourly job, every sent
+  quotation past its day gets `quotation_expired`.
+- **`quotation-extend`** `extendQuotation(database, { quotationId, validUntil }, options)`: deletes
+  `quotation_expired` and moves `valid_until`. Refusals: `quotation-missing`, `quotation-not-expired`,
+  `date-invalid`, `valid-until-invalid` (before today), `job-canceled`, `job-accepted`, `quotation-open-exists`.
+- **`quotation-read`** `readQuotation(database, quotationId, options)` → `Quotation | null`: lines (with their own
+  discounts and the `unit` frozen with them), discounts, `taxes`, totals, `state`, `file`, `terms`, `facts` (`sentAt`,
+  `acceptedAt`, `declinedAt`, `withdrawnAt`, `expiredAt`), `declineReason`, `viewedCount`, `lastViewedAt` and the
+  `acceptance` proof (`accountId` null once the Account is gone).
+- **`quotation-list`** `listQuotations(database, { jobId?, clientPartyId?, cursor?, limit? }, options)` →
+  `Page<QuotationSummary>` (`{ id, jobId, clientPartyId, version, number, validUntil, state, total, createdAt }`),
+  newest first.
+- **`quotation-operation`** `createQuotationOperations(options)` → `job-total-read`, `quotation-list`,
+  `quotation-read`, `quotation-view-record` (way read), `quotation-freeze` (create), `quotation-file-attach`,
+  `quotation-send`, `quotation-withdraw`, `quotation-extend`, `quotation-accept`, `quotation-decline` (write).
+  `quotation-accept` takes `{ quotationId, typedName, earlyStart }`; the Account, person, address and browser come
+  from the trusted context (`requireCallerProof`). Type
+  `QuotationOperationOptions` (`WorkOptions` and `onAccepted`).
+- Helpers: **`quotation-find`** `findQuotation(database, quotationId, { lock? })` → `{ id, jobId, version, number,
+validUntil, state }` (refusal `quotation-missing`), `selectQuotationFacts()`; **`quotation-fact-check`**
+  `checkQuotationFacts(transaction)` (runs the deferred fact checks now); **`quotation-job-check`**
+  `checkQuotationJob(database, jobId)` (refusals `job-canceled`, `job-accepted`); **`work-error-translate`**
+  `translateDatabaseErrors(work, { [code]: reason })`.
+- Tests: **`test-quotation-job`** `createTestQuotationJob(database, { items, discounts?, clientPartyId?, canceled? })`,
+  **`test-quotation`** `createTestQuotation(database, options, { validityDays?, terms?, file?, sent?, jobId? })`,
+  **`test-terms-version`** `createTestTermsVersion(database)`.
+
+### Tasks
+
+Functions taking `TaskOptions` (`task-state-read/type`: `WorkOptions` plus `readOutsideBlockers?(database, taskIds)` →
+`Map<taskId, Blocker[]>`, the platform's material, payment and appointment blockers, merged after the work's own, and
+`readOutsideDates?(database, taskIds)` → `Map<taskId, date>`, an appointment's day) read states with today in the
+company's time zone. Transitions lock the task, check `checkTaskTransition` and refuse with its identifier.
+
+- **`item-task-create`** `createItemTasks(database, itemId)` → task ids: the item type's `task_template`s with their
+  positions, `task_template_origin` and dependencies, in one transaction; `[]` when the item has tasks already.
+  Refusal: `item-missing`.
+- **`job-task-create`** `createJobTasks(database, jobId, { optionalKeys? })` → the new task ids: every active item's
+  tasks, then the `job_task_template`s (optional ones only when their key is in `optionalKeys`) with
+  `task_job_template_origin`, `task_after_items` and their dependencies; a template already used for the job makes
+  nothing again, so a change order or a later optional task calls it again. Refusal: `job-missing`. Type
+  `JobTaskCreateOptions`.
+- **`task-blocker-read`** `readTaskBlockers(database, taskIds)` → `Map<taskId, Blocker[]>`: `dependency` (a required
+  task neither finished nor canceled; a task after the items waits for every open task of the active items) and
+  `approval` (an `approval_blocks_task` neither approved nor withdrawn).
+- **`task-state-read`** `readTaskStates(database, taskIds, options)` → `Map<taskId, { state, blockers, availableOn }>`
+  (available: the latest of `job_start`, `task_start` and the outside date); `readAllTaskBlockers(database, taskIds,
+readOutsideBlockers?)`, `readOutsideTaskDates(database, taskIds, readOutsideDates?)`. Types `TaskOptions`,
+  `TaskStatus`, `OutsideBlockersRead`, `OutsideDatesRead`.
+- **`task-create`** `createTask(database, { itemId?, jobId?,
+taskTypeId, position?, note? })` → task id (after the last of its item's or job's tasks when no position).
+  Refusals: `task-target-invalid`, `item-missing`, `job-missing`, `item-canceled`, `job-canceled`,
+  `task-type-missing`, `position-invalid`, `note-invalid`.
+- **`task-read`** `readTask(database, taskId, options)` → `TaskDetail | null`: the summary, `templateId`,
+  `jobTemplateId`, `notes`, `started`, `finished`, `canceled` (`{ at, by }`), `hold` (`{ at, by, reason }`),
+  `reopened`.
+- **`task-list`** `listTasks(database, { jobId } | { itemId }, options)` → `TaskSummary[]` (the items' tasks in the
+  items' order, then the job's; whole, not paged). Refusals: `task-target-invalid`, `job-missing`, `item-missing`.
+- **`task-summary-read`** `readTaskSummaries(database, taskIds, options)` → `TaskSummary[]` in the order given.
+- **`task-note-add`** `addTaskNote(database, { taskId, text })` → note id. Refusals: `note-invalid`, `task-missing`.
+- **`task-start`** `startTask(database, { taskId, accountId? }, options)` (given the caller's Account, also starts
+  their timer: `startTaskTimer`); **`task-finish`** `finishTask(…)` → `{ jobDelivered }`
+  (from ready it writes `task_started` too); **`task-hold`** `holdTask(database, { taskId, reason }, options)` (stops
+  the timers running on it); **`task-resume`** `resumeTask(database, { taskId, accountId? }, options)` (a started task
+  gets the caller's timer again); **`task-reopen`** `reopenTask(database, { taskId, reason }, options)` (deletes
+  `task_finished` and writes `task_reopened` in one transaction; a delivered job stays delivered); **`task-cancel`**
+  `cancelTask(…)` → `{ jobDelivered }` (deletes a hold). Refusals: `task-missing`, `reason-invalid`, and
+  `checkTaskTransition`'s (`task-blocked`, `task-scheduled`, `task-started`, `task-on-hold`, `task-finished`,
+  `task-canceled`, `task-not-on-hold`, `task-not-finished`).
+- **`task-timer-start`** `startTaskTimer(transaction, { taskId, accountId }, options)`: inside a start or resume, a
+  running time entry on the task for the staff member linked to the Account (their timer on another task stops; none
+  without a linked staff member), so the Time per Person and profit reports count the work. The `task-start` and
+  `task-resume` operations pass the caller's Account from the trusted context.
+- **`job-complete-deliver`** `deliverCompleteJob(database, jobId)` → whether it wrote `job_delivered`: an accepted job,
+  neither canceled nor delivered, whose job-level tasks (canceled aside) are all finished, or, with none, whose active
+  items (at least one) are all done. Finishing and canceling call it in their transaction.
+- **`task-assign`** `assignTask(database, { taskId, accountId })` (once; refusals `task-missing`, `task-closed`,
+  `account-missing`); **`task-unassign`** `unassignTask(database, { taskId, accountId })` (`task-missing`).
+- **`task-priority-set`** `setTaskPriority(database, { taskId, value: number | null })` (`priority-invalid`,
+  `task-missing`); **`task-first-put`** `putTaskFirst(database, { taskId, accountId, roleIds }, options)` → the
+  `task_priority` set: one above the highest P of the other tasks in the person's feed (`firstPriority`).
+- **`task-start-set`** `setTaskStart(database, { taskId, startsOn: date | null })`; **`task-deadline-set`**
+  `setTaskDeadline(database, { taskId, dueOn: date | null })` (`date-invalid`, `task-missing`).
+- **`task-dependency-add`** `addTaskDependency(database, { taskId, requiredTaskId })` (once; refusals
+  `task-missing`, `dependency-loop`, `dependency-other-job`); **`task-dependency-remove`**
+  `removeTaskDependency(database, { taskId, requiredTaskId })` (`task-missing`).
+- **`task-require`** `requireTask(database, taskId, { lock? })` → `{ jobId }` (`task-missing`); **`task-transition-run`**
+  `runTaskTransition(database, taskId, transition, options, write)`; **`task-cancel-write`**
+  `writeTaskCancel(transaction, taskIds)` (the holds deleted, `task_canceled` for the open ones: `cancelTask` and
+  `applyChangeOrder` share it).
+- **`task`** (types) `TaskSummary` (`id`, `jobId`, `itemId`, `taskTypeId`, `position`, `afterItems`, `state`,
+  `blockers`, `availableOn`, `startOn`, `deadline`, `priority`, `assigneeIds`, `requiredTaskIds`, `createdAt`),
+  `TaskDetail`, `TaskFact`, `TaskNote`, `TaskTarget`.
+- **`task-operation`** `createTaskOperations({ ...feedOptions, readWorkers })` → `task-list`, `task-read`
+  (`task-missing`), `task-create` (create), `task-update` (a note), `task-start`, `task-finish`, `task-hold`,
+  `task-resume`, `task-reopen`, `task-cancel`, `task-assign`, `task-unassign`, `task-priority-set`, `task-first-put`,
+  `task-start-set`, `task-deadline-set`, `task-dependency-add`, `task-dependency-remove` (write), `feed-read` and
+  `feed-estimate-read` (read). `feed-read` (`{ filter? }`) and `task-first-put` (`{ taskId }`) act for the caller,
+  whose Account and Roles come from the trusted context. Type `TaskOperationOptions` (`readWorkers(database)` → `Worker[]`).
+
+### Approvals and change orders
+
+The client approves materials, samples, designs and the changes after acceptance (change orders). Each function runs
+in one transaction (joining the caller's), locks the approval it answers, checks the transition with
+`checkApprovalTransition`, and turns the triggers' same-job refusals (`23514`) into `WorkRefusal`s.
+
+- **`approval`** `APPROVAL_KINDS` (`material`, `sample`, `design`, `change-order`), `APPROVAL_KIND_TABLES`,
+  `APPROVAL_COMMENT_MAXIMUM_LENGTH` (typed texts are checked with `value-check`'s `checkText`). Types in `approval/type`:
+  `ApprovalKind`, `ApprovalCreate`, `ApprovalUpdate`, `ApprovalApprove`, `ApprovalPerson`, `ApprovalReject`,
+  `Approval`, `ApprovalProof`, `ApprovalSummary`, `ApprovalListInput`.
+- **`approval-create`** `createApproval(database, { jobId, title, description?, kind, itemIds?, blockedTaskIds? })` →
+  the approval's id, a draft. Refusals: `job-missing`, `approval-title-invalid` (1 to 200 characters),
+  `approval-description-invalid` (up to 10,000), `item-not-in-job`, `task-not-in-job`.
+- **`approval-update`** `updateApproval(database, { approvalId, title?, description?, itemIds?, blockedTaskIds? })`:
+  only a draft; each value given replaces the old one (null removes the description). Refusals: `approval-missing`,
+  `approval-not-draft`, and those of `createApproval`.
+- **`approval-send`** `sendApproval(database, approvalId)` (`approval_sent`). Refusals: `approval-missing`,
+  `approval-not-draft`.
+- **`approval-approve`** `approveApproval(database, { approvalId, accountId, person: { name, identifier, email },
+ipAddress, userAgent }, options)`: the proof (`approval_approved`, `approval_approved_by`,
+  `approval_approved_account`; the user agent cut to 1000 characters); a change order's approval applies the change
+  order in the same transaction (`applyChangeOrder` with `options`). Refusals: `approval-missing`,
+  `approval-not-sent`, `approval-person-invalid`, `approval-proof-invalid`, and for a change order `job-canceled`.
+- **`approval-reject`** `rejectApproval(database, { approvalId, comment })` (`approval_rejected`). Refusals:
+  `approval-missing`, `approval-not-sent`, `approval-comment-invalid` (1 to 2000 characters).
+- **`approval-withdraw`** `withdrawApproval(database, approvalId)` from draft or sent (`approval_withdrawn`). Refusals:
+  `approval-missing`, `approval-not-open`. Rejecting or withdrawing a change order's approval deletes the items it
+  would have added.
+- **`approval-read`** `readApproval(database, approvalId)` → `Approval | null`: kind, state, description, items, blocked
+  tasks, change order, `createdAt`, `sentAt`, `approvedAt`, `rejectedAt`, `withdrawnAt`, the proof (`approved`, its
+  `accountId` null once the Account is deleted) and the comment (`rejected`).
+- **`approval-list`** `listApprovals(database, { jobId, state? })` → `ApprovalSummary[]`, oldest first (not paged: a
+  job has a handful).
+- **`approval-select`** `selectApprovals(database)`, `toApprovalSummary(row)`; **`approval-lock`**
+  `lockApproval(transaction, approvalId)` → the summary, its row locked (`approval-missing`); **`approval-link-write`**
+  `writeApprovalLinks(transaction, approvalId, { itemIds?, blockedTaskIds? })`.
+- **`change-order-create`** `createChangeOrder(database, { jobId, title?, addItems?: { itemTypeId, description,
+quantity, unitAmount? }[], removeItemIds?, priceChanges?: { itemId, unitAmount }[] })` → `{ changeOrderId, number,
+approvalId }`: the job's next number, a draft approval of kind `change-order` (titled `title`, else the job's
+  title), the added items waiting for it (`item_pending_change`, priced at the item type's base price, or the given
+  amount with `item_price_manual`, at the type's tax rate), the removals and the price changes (`unit_amount_before`
+  from the current price, 0 when none). Refusals: `job-missing`, `job-not-accepted`, `job-canceled`,
+  `approval-title-invalid`, `change-order-empty`, `change-order-conflict` (an item removed and repriced, or repriced
+  twice), `item-description-invalid`, `item-quantity-invalid` (above 0, at most three decimals),
+  `item-amount-invalid`, `item-type-missing`, `item-price-missing` (no base price and no amount), `item-not-in-job`,
+  `item-not-active` (canceled, or itself pending).
+- **`change-order-update`** `updateChangeOrder(database, { changeOrderId, title?, addItems?, removeItemIds?,
+priceChanges? })`: while its approval is a draft; each list given replaces the old one. Refusals:
+  `change-order-missing`, `approval-not-draft`, and those of `createChangeOrder`.
+- **`change-order-send`** `sendChangeOrder(database, changeOrderId)`: sends its approval. Refusals:
+  `change-order-missing`, `approval-not-draft`.
+- **`change-order-read`** `readChangeOrder(database, changeOrderId, options)` → `ChangeOrder | null`: number,
+  approval, title, state, `applied`, `addedItems`, `removedItems`, `repricedItems` (each line's quantity × unit
+  amount as `Money`), and `totalBefore`, `totalAfter`, `difference`: the job's exact totals (`calculateJobTotals`,
+  discounts and tax included) without and with it: today's and with its items written inside a savepoint rolled back
+  at once while it isn't applied, else those kept when it was applied; null while an active item has no price.
+- **`change-order-apply`** `applyChangeOrder(transaction, changeOrderId, options)` → `{ changeOrderId, jobId,
+addedItemIds, removedItemIds, createdTaskIds, jobDelivered }`: writes the items' changes
+  (`writeChangeOrderItems`), cancels the removed items' open tasks as canceling a task does (`writeTaskCancel`), makes
+  the added items' tasks (`createItemTasks`), writes `change_order_applied` with the job's total before and after
+  (`change_order_applied_total_before`, `_after`), delivers the job when nothing is left (`deliverCompleteJob`), then
+  calls `options.onApplied?.(transaction, applied)` in the same transaction (payment requests, commissions). Options:
+  `currency`, `pricesIncludeTax`, `taxRounding`, `onApplied`. Refusals: `change-order-missing`, `change-order-applied`.
+- **`change-order-item-write`** `writeChangeOrderItems(transaction, changeOrderId)` → `{ addedItemIds,
+removedItemIds }`: the items' side of applying; **`job-total-read`** `readJobTotal(database, jobId, options)` → the
+  job's total, or null while an item has no price.
+- **`change-order-write`** `checkChangeOrderChanges(changes)`, `writeChangeOrderChanges(transaction, { changeOrderId,
+jobId }, checked)` (an added item without an amount gets its type's base price with `copyBasePrice`);
+  **`change-order-find`** `findChangeOrder(database, changeOrderId)`; **`change-order-pending-delete`** `deletePendingItems(transaction,
+changeOrderId)`. Types in `change-order/type`: `ChangeOrderCreate`, `ChangeOrderUpdate`, `ChangeOrderChanges`,
+  `ChangeOrderItemAdd`, `ChangeOrderPriceChange`, `ChangeOrderCreated`, `ChangeOrder` and its lines,
+  `ChangeOrderApplied`, `ChangeOrderApplyOptions`.
+- **`approval-operation`** `createApprovalOperations({ currency, pricesIncludeTax, taxRounding?, onApplied? })` → `approval-list`, `approval-read`
+  (read), `approval-create` (create; material, sample or design), `approval-update`, `approval-send`,
+  `approval-withdraw`, `approval-approve`, `approval-reject` (write; the last two for a client's `own-work`;
+  `approval-approve` takes `{ approvalId }`, who approves coming from the trusted context), `change-order-create`
+  (create), `change-order-read` (read), `change-order-update`, `change-order-send` (write).
+- **`test-approval-data`** `createTestApprovalJob(database, { accepted?, canceled? })` → a job with two priced items,
+  their tasks, a job task, item types with and without a base price, and an accepted quotation, for tests.
+
+### Screens
+
+React pieces for the work's pages, in English and European Portuguese (`locale: "en" | "pt"`), built from
+`@sharadox/interface-web-library` (buttons, cards, dialogs, fields, badges, skeletons, notifications) and
+`@sharadox/money-web-library`'s `MoneyField`, styled by the interface's custom properties (`InterfaceTheme`). They
+follow the application rules: each part reads its data inside its own `Suspense`, showing its real card with a skeleton
+meanwhile; every change shows at once with a loader on its button, a notification once answered (`useScreenAction`:
+place them inside a `ToastProvider`), and goes back when refused; labels in Title Case; boxes wrap down to 320 px.
+Actions are the application's server actions, each answering `null` once done or a refusal `{ reason }`, which the
+screens explain in the page's language; the page then reads its data again (`updateTag`). The work's own words come
+from one module.
+
+- **`work-words`** `WORK_WORDS` (every word of the screens, `{ en, pt }`: feed, timer, job, quotation, approval,
+  units, blockers, every state, refusals), `say(text, locale)`, `explainWorkRefusal({ reason }, locale)` (a known
+  refusal's words; a reason the application already put in words, as it is; else "That didn't work"), `writeMoney(money, locale)`, `writeDay("yyyy-mm-dd", locale)`,
+  `writeQuantity(quantity, unit, locale)`, `writeRate(basisPoints, locale)`, `localeTag(locale)` (`en-GB`, `pt-PT`),
+  `STATE_TONES` (each state's badge tone). Types `WorkLocale`, `WorkText`.
+- **`feed-view`** `<FeedView locale feed names timer? jobHref? renderMaterials? onStart onFinish onHold onResume
+onPutFirst? onNoteAdd? onTimerStart? onTimerStop? />`: a person's feed (`readFeed`): Now, Next (with what each task waits for), On
+  Hold, Assigned to Others (no buttons), in the feed's order, each section with an id for a side menu (`now`, `next`,
+  `on-hold`, `assigned-to-others`); each task's type name (`names.taskTypes`), item (`names.items`), state, urgency,
+  due day and job number (a link when `jobHref` is given), and its materials as the page draws them
+  (`renderMaterials(task)`); after them (beside them where there is room, under them on a phone) Start, Finish, Resume,
+  and in "More" Put First (to the top at once; only with
+  `onPutFirst`), Add Note (`onNoteAdd(taskId, text)`, `task-note-add`: asks for the note, closes at once with a loader on
+  the card, says Note Added, and opens again with the text kept when refused) and Put on Hold (asking why); the timer bar with the running task (`time-entry-running-read`) and Stop
+  Timer, and Start Timer on a started task.
+- **`job-view`** `<JobView locale job items tasks taskTypes audience? />`: a job's page: number, title, state, start,
+  deadline and estimated finish, the share of tasks done; each item with its quantity, state (`readItemState`) and,
+  for the staff, its tasks with their states and the tasks they wait for, then the job's own tasks;
+  `audience="client"` shows the same without the tasks.
+- **`quotation-editor`** `<QuotationEditor locale currency items totals discounts itemTypes editable? onItemAdd
+onItemRemove onPriceSet onDiscountAdd onDiscountRemove onSend />`: the staff's quotation for a job not yet accepted:
+  its lines with quantity, unit price (Edit Price, Save, Cancel; the form stays open while the server answers, and a
+  refused price keeps it as typed, the refusal on the field), VAT rate and Remove; Add Item (type, description,
+  quantity); the job's discounts (a percentage or a fixed amount) with Add Discount and Remove; the totals with VAT per
+  rate (`totals` null while an item has no price, saying so); Send. Lines, Discounts and Totals are sub-sections
+  (interface `Section` level 3), Add Item, Add Discount and Send each in its sub-section's heading row.
+  `editable={false}` shows it read-only. Types
+  `QuotationEditorItemType`, `QuotationEditorItemAdd`, `QuotationEditorDiscountAdd`.
+- **`quotation-client-view`** `<QuotationClientView locale quotation termsHref? pdfHref? documentName? onAccept onDecline />`:
+  the client's quotation (`readQuotation`): its heading the document's name (`documentName`, "Quotation" in the locale
+  unless told) and number, state, last valid day, its lines in a table that scrolls on its own
+  on narrow screens (each discount under its line), the totals, the terms and the PDF (opened beside the page, so the
+  answer typed stays; each link only when given, never one to nowhere); while sent, Accept once the full name is
+  typed and the terms ticked (with the early start choice: `onAccept({ typedName, earlyStart })`, the proof coming
+  from the trusted context), or Decline with an optional reason (`onDecline(reason | null)`), each with its
+  notification; once closed, how it ended and on which day ("You accepted this quotation on 4 January 2027.").
+- **`approval-view`** `<ApprovalView locale approvals audience? onApprove? onReject? onSend? onWithdraw? />`: a job's approvals
+  (`{ approval, changeOrder }`): title, kind, state, description; a change order's added, removed and repriced items
+  and the job's total before, after and the difference ("Not yet known" while null); the client's Approve and Reject
+  (asking why), the staff's Send to Client and Withdraw, each shown only when given and allowed by the state.
+  `audience="client"` never shows a draft nor a withdrawn one, and what waits reads "Waiting for Your Answer".
+- **`quotation-total`** `<QuotationTotal locale totals />`: the subtotal, discounts, net, VAT per rate on its base and
+  total of a quotation or a job's totals, used by the editor and the client's view.
+
+There are no visual tests yet: the interface library's visual harness isn't exported, and this library has none.
+
+## Install
+
+```sh
+pnpm add @sharadox/work-web-library
+```
+
+## API
+
+Each export in a line: its signature and the first sentence of its JSDoc. Its properties, examples and the rest of its words: https://sharadox.com/en/documentation/work-web-library.
+
+### `@sharadox/work-web-library/account-staff-member-read`
+
+- `readAccountStaffMember(database: Kysely<WorkDatabase>, accountId: string): Promise<StaffMember | null>`: The staff member an Account is linked to (the person signed in, for their timer and their own time), or null.
+
+### `@sharadox/work-web-library/approval`
+
+- `APPROVAL_KINDS: readonly ["material", "sample", "design", "change-order"]`: Every approval kind.
+- `APPROVAL_KIND_TABLES: { material: "approval_material"; sample: "approval_sample"; design: "approval_design"; change-order: "approval_change_order" }`: Each kind's table.
+- `APPROVAL_COMMENT_MAXIMUM_LENGTH: 2000`: The longest rejection comment.
+- `type ApprovalKind = "material" | "sample" | "design" | "change-order"`: What an approval asks the client about: a material (a fabric), a sample, a design, or a change order's changes.
+- `interface ApprovalCreate`: A new approval, a draft until sent.
+- `interface ApprovalUpdate`: A change to a draft approval: whatever is given replaces what was there (a list as a whole; null removes the description).
+- `interface ApprovalPerson`: Who approves, as their Account is at that moment, copied into the proof.
+- `interface ApprovalApprove`: A client approving a sent approval, with the proof.
+- `interface ApprovalReject`: A client rejecting a sent approval, saying why.
+- `interface ApprovalProof`: The proof of an approval.
+- `interface Approval`: An approval as `readApproval` gives it.
+- `interface ApprovalSummary`: An approval as lists show it.
+- `interface ApprovalListInput`: Which approvals `listApprovals` gives: one job's, optionally in one state.
+
+### `@sharadox/work-web-library/approval-approve`
+
+- `approveApproval(database: Kysely<WorkDatabase>, properties: ApprovalApprove, options: ChangeOrderApplyOptions): Promise<void>`: Approves a sent approval, keeping the proof: `approval_approved` (IP address, user agent), `approval_approved_by` (the Account's Name, Identifier and Email copied, which outlive it) and `approval_approved_account` (the live link).
+
+### `@sharadox/work-web-library/approval-create`
+
+- `createApproval(database: Kysely<WorkDatabase>, properties: ApprovalCreate): Promise<string>`: Creates a draft approval of a job, its kind, the items it concerns and the tasks waiting for it, all or nothing, and returns its id.
+
+### `@sharadox/work-web-library/approval-link-write`
+
+- `writeApprovalLinks(transaction: Kysely<WorkDatabase>, approvalId: string, properties: { itemIds?: readonly string[]; blockedTaskIds?: readonly string[] }): Promise<void>`: Replaces the items an approval concerns and the tasks waiting for it, each list given replacing the old one (one left out stays).
+
+### `@sharadox/work-web-library/approval-list`
+
+- `listApprovals(database: Kysely<WorkDatabase>, properties: ApprovalListInput): Promise<ApprovalSummary[]>`: A job's approvals as lists show them, oldest first (a job has a handful, so the list isn't paged), optionally only those in one state.
+
+### `@sharadox/work-web-library/approval-lock`
+
+- `lockApproval(transaction: Kysely<WorkDatabase>, approvalId: string): Promise<ApprovalSummary>`: Locks an approval's row for the rest of the transaction and reads its summary (state, kind, change order), so two answers at once never both pass their checks.
+
+### `@sharadox/work-web-library/approval-operation`
+
+- `createApprovalOperations(options: ChangeOrderApplyOptions): { approval-list; approval-read; approval-create; approval-update; approval-send; approval-withdraw; approval-approve; approval-reject; … 4 more }`: The approval and change order operations, each declared once for an application's operation registry (its API routes, server actions, OpenAPI and `llms.txt`): `approval-list`, `approval-read`, `approval-create`, `approval-update`, `approval-send`, `approval-withdraw`, `approval-approve`, `approval-reject`, `change-order-create`, `change-order-read`, `change-order-update` and `change-order-send`.
+
+### `@sharadox/work-web-library/approval-read`
+
+- `readApproval(database: Kysely<WorkDatabase>, approvalId: string): Promise<Approval | null>`: One approval with everything about it: its kind, state (from its facts), description, items, blocked tasks, change order, when each fact happened, the proof once approved and the comment once rejected; null when there is none.
+
+### `@sharadox/work-web-library/approval-reject`
+
+- `rejectApproval(database: Kysely<WorkDatabase>, properties: ApprovalReject): Promise<void>`: Rejects a sent approval with the client's comment (`approval_rejected`).
+
+### `@sharadox/work-web-library/approval-select`
+
+- `selectApprovals(database: Kysely<WorkDatabase>): SelectQueryBuilder<WorkDatabase, "approval", { id: string; title: string; job_id: string; created_at: Date; kind: ApprovalKind; sent: boolean; approved: boolean…`: Approvals with what their summaries need (title, kind, the four facts, their change order), one row each, for `toApprovalSummary`: the query lists, reads and locks start from.
+- `type ApprovalRow = Awaited<ReturnType<ReturnType<typeof selectApprovals>["executeTakeFirstOrThrow"]>>`: One row of `selectApprovals`.
+- `toApprovalSummary(row: { id; title; job_id; created_at; kind; sent; approved; rejected; … 2 more }): ApprovalSummary`: An approval's summary from its row, its state read from its facts.
+
+### `@sharadox/work-web-library/approval-send`
+
+- `sendApproval(database: Kysely<WorkDatabase>, approvalId: string): Promise<void>`: Marks a draft approval sent (`approval_sent`): the client can answer it from now on, and the platform emails them (`approval-requested`).
+
+### `@sharadox/work-web-library/approval-state`
+
+- `APPROVAL_STATES: readonly ["draft", "sent", "approved", "rejected", "withdrawn"]`: Every approval state.
+- `APPROVAL_TRANSITIONS: { send: readonly ["draft"]; approve: readonly ["sent"]; reject: readonly ["sent"]; withdraw: readonly ["draft", "sent"] }`: The states each transition is allowed from.
+- `readApprovalState(properties: ApprovalFacts): ApprovalState`: An approval's state from its facts: withdrawn, approved, rejected, sent, otherwise draft.
+- `checkApprovalTransition(state: ApprovalState, transition: ApprovalTransition): ApprovalTransitionRefusal | null`: Whether a transition is allowed from an approval's state: null when it is, else why not.
+- `type ApprovalState = "draft" | "sent" | "approved" | "rejected" | "withdrawn"`: An approval's state, computed from its facts.
+- `interface ApprovalFacts`: The facts an approval's state is read from.
+- `type ApprovalTransition = "send" | "approve" | "reject" | "withdraw"`: What can be done to an approval.
+- `type ApprovalTransitionRefusal = "approval-not-draft" | "approval-not-sent" | "approval-not-open"`: Why an approval transition is refused.
+
+### `@sharadox/work-web-library/approval-update`
+
+- `updateApproval(database: Kysely<WorkDatabase>, properties: ApprovalUpdate): Promise<void>`: Changes a draft approval, all or nothing: whatever is given replaces what was there (a list as a whole; null removes the description), anything left out stays.
+
+### `@sharadox/work-web-library/approval-view`
+
+- `ApprovalView(properties: ApprovalViewProperties): Element`: A job's approvals (materials, samples, designs and change orders): each one's title, kind, state and description; a change order's added, removed and repriced items with the job's total before, after and the difference (or "Not yet known" while an item has no price); and the actions given: the client's Approve and Reject (asking why), the staff's Send to Client and Withdraw.
+- `interface ApprovalViewEntry`: An approval, with its change order when it is one (`readChangeOrder`).
+- `interface ApprovalViewProperties`
+
+### `@sharadox/work-web-library/approval-withdraw`
+
+- `withdrawApproval(database: Kysely<WorkDatabase>, approvalId: string): Promise<void>`: Withdraws a draft or sent approval (`approval_withdrawn`): it is no longer asked, and the tasks it blocked stop waiting for it.
+
+### `@sharadox/work-web-library/change-order`
+
+- `interface ChangeOrderItemAdd`: An item a change order adds.
+- `interface ChangeOrderPriceChange`: A new unit price for an item of the job.
+- `interface ChangeOrderChanges`: The changes a change order makes.
+- `interface ChangeOrderCreate extends ChangeOrderChanges`: A new change order of an accepted job.
+- `interface ChangeOrderUpdate extends ChangeOrderChanges`: A change to a draft change order: each list given replaces the old one; one left out stays.
+- `interface ChangeOrderCreated`: What `createChangeOrder` made.
+- `interface ChangeOrderApplied`: What applying a change order did, for `onApplied`.
+- `interface ChangeOrderApplyOptions extends Pick<WorkOptions, "currency" | "pricesIncludeTax" | "taxRounding">`: What applying a change order needs: how the job's totals are calculated (kept before and after it), and what it does besides the work's own tables.
+- `interface ChangeOrderAddedItem`: An item a change order adds, as `readChangeOrder` gives it.
+- `interface ChangeOrderRemovedItem`: An item a change order removes.
+- `interface ChangeOrderRepricedItem`: A unit price a change order changes.
+- `interface ChangeOrder`: A change order as `readChangeOrder` gives it.
+
+### `@sharadox/work-web-library/change-order-apply`
+
+- `applyChangeOrder(database: Kysely<WorkDatabase>, changeOrderId: string, options: ChangeOrderApplyOptions): Promise<ChangeOrderApplied>`: Applies a change order, all or nothing (approving its approval calls it, in the same transaction): its items change (`writeChangeOrderItems`: added ones join the job, removed ones are canceled, new unit prices written), the removed items' open tasks are canceled as canceling a task does (holds deleted), the added items get their tasks from their types' templates (`createItemTasks`), `change_order_applied` is written with the job's total before and after (`change_order_applied_total_before`, `_after`, each kept while no active item lacks a price), the job is delivered when nothing is left to do (`deliverCompleteJob`), then `options.onApplied` runs in the same transaction (payment requests, commissions).
+
+### `@sharadox/work-web-library/change-order-create`
+
+- `createChangeOrder(database: Kysely<WorkDatabase>, properties: ChangeOrderCreate): Promise<ChangeOrderCreated>`: Creates a change order of an accepted job, all or nothing: the next number of the job's change orders, its draft approval (kind `change-order`, titled `title` or the job's title), the items it adds (waiting for it), the items it removes and the new unit prices.
+
+### `@sharadox/work-web-library/change-order-find`
+
+- `findChangeOrder(database: Kysely<WorkDatabase>, changeOrderId: string): Promise<{ id: string; jobId: string; number: number; approvalId: string }>`: A change order's job, number and approval.
+
+### `@sharadox/work-web-library/change-order-item-write`
+
+- `writeChangeOrderItems(transaction: Kysely<WorkDatabase>, changeOrderId: string): Promise<{ addedItemIds: string[]; removedItemIds: string[] }>`: Writes what a change order does to its job's items: its added items join the job (`item_pending_change` deleted), its removed items are canceled (`item_canceled`), its new unit prices are written (marked `item_price_manual`).
+
+### `@sharadox/work-web-library/change-order-pending-delete`
+
+- `deletePendingItems(transaction: Kysely<WorkDatabase>, changeOrderId: string): Promise<void>`: Deletes the items a change order would have added and that are still waiting for it (`item_pending_change`), with their prices and links: for a change order rejected, withdrawn, or rewritten while a draft.
+
+### `@sharadox/work-web-library/change-order-read`
+
+- `readChangeOrder(database: Kysely<WorkDatabase>, changeOrderId: string, options: Pick<WorkOptions, "currency" | "pricesIncludeTax" | "taxRounding">): Promise<ChangeOrder | null>`: One change order with its changes (each line's quantity × unit amount) and the job's exact total before and after it (`calculateJobTotals`: discounts and tax included): today's and with its items written (inside a savepoint rolled back, so reading changes nothing) while it isn't applied, else those kept when it was applied.
+
+### `@sharadox/work-web-library/change-order-send`
+
+- `sendChangeOrder(database: Kysely<WorkDatabase>, changeOrderId: string): Promise<void>`: Sends a change order to the client: sends its approval (`sendApproval`).
+
+### `@sharadox/work-web-library/change-order-update`
+
+- `updateChangeOrder(database: Kysely<WorkDatabase>, properties: ChangeOrderUpdate): Promise<void>`: Changes a change order while its approval is a draft, all or nothing: each list given replaces the old one (added items are made again), one left out stays, and the title is its approval's.
+
+### `@sharadox/work-web-library/change-order-write`
+
+- `interface CheckedChanges`: A change order's changes, checked: every list there, removals without repeats.
+- `checkChangeOrderChanges(properties: ChangeOrderChanges): CheckedChanges`: Checks a change order's changes without the database: descriptions (`item-description-invalid`), quantities above 0 with at most three decimals (`item-quantity-invalid`), whole non-negative amounts (`item-amount-invalid`), an item removed and repriced or repriced twice (`change-order-conflict`), and nothing to change (`change-order-empty`).
+- `writeChangeOrderChanges(transaction: Kysely<WorkDatabase>, properties: { changeOrderId: string; jobId: string }, properties: CheckedChanges): Promise<void>`: Writes checked changes into a change order of `jobId` that has none: the removals, the price changes (the unit amount before from the item's price, 0 when it has none), and the added items, at the end of the job, waiting for it (`item_pending_change`) with their price (the given amount with `item_price_manual`, else the item type's base price) and the item type's tax rate.
+
+### `@sharadox/work-web-library/deadline-propagate`
+
+- `propagateDeadlines(tasks: readonly DeadlineTask[], properties: DeadlinePropagateOptions): Map<string, string>`: Every task's effective deadline D (`yyyy-mm-dd`), by task id, absent when no deadline applies: the earliest of its own deadline, its job's deadline, and, for each task depending on it, that task's D minus that task's duration in workdays (counted from the workday on or before its D).
+- `interface DeadlineTask`: A task as the backward pass needs it.
+- `interface DeadlinePropagateOptions`: How deadlines are propagated.
+
+### `@sharadox/work-web-library/discount-create`
+
+- `createDiscount(database: Kysely<WorkDatabase>, input: DiscountCreateInput): Promise<string>`: Creates a discount on an item or on a whole job, a percentage (basis points) or an amount, and returns its id.
+- `type DiscountValue = { basisPoints: number; amount?: undefined } | { amount: number; basisPoints?: undefined }`: How much a discount takes: a percentage in basis points (1–10,000) or an amount in minor units (above 0).
+- `type DiscountCreateInput = ({ itemId: string; jobId?: undefined } | { jobId: string; itemId?: undefined }) & { description: string } & DiscountValue`: A new discount: on an item (`itemId`) or on the whole job (`jobId`), one of them, with its description and value.
+
+### `@sharadox/work-web-library/discount-delete`
+
+- `deleteDiscount(database: Kysely<WorkDatabase>, discountId: string): Promise<void>`: Deletes a discount.
+
+### `@sharadox/work-web-library/discount-lock`
+
+- `lockDiscountTarget(database: Kysely<WorkDatabase>, target: { itemId: string } | { jobId: string }): Promise<void>`: Checks that what a discount is on may change, locking its job: an item as `lockItem` checks it, a job neither canceled, closed nor accepted.
+- `lockDiscount(database: Kysely<WorkDatabase>, discountId: string): Promise<void>`: Finds a discount, locks what it is on (see `lockDiscountTarget`) and answers it.
+
+### `@sharadox/work-web-library/discount-select`
+
+- `readDiscounts(database: Kysely<WorkDatabase>, target: "job" | "item", ids: readonly string[], currency: string): Promise<Map<string, Discount[]>>`: The discounts of some items (`item`) or jobs (`job`), oldest first, by the item's or the job's id (absent: none).
+
+### `@sharadox/work-web-library/discount-update`
+
+- `updateDiscount(database: Kysely<WorkDatabase>, input: { discountId: string; description?: string; basisPoints?: number; amount?: number }): Promise<void>`: Changes a discount's description, or its value (a percentage or an amount, one of them, which may switch its kind); anything left out stays.
+
+### `@sharadox/work-web-library/discount-value-write`
+
+- `checkDiscountValue(properties: { basisPoints?: number; amount?: number }): { basisPoints: number } | { amount: number }`: Checks a discount's value: exactly one of a percentage (whole basis points, 1–10,000) and an amount (whole minor units above 0); refused as `discount-invalid`.
+- `writeDiscountValue(database: Kysely<WorkDatabase>, discountId: string, value: { basisPoints: number } | { amount: number }): Promise<void>`: Makes a discount's kind and value the one given (a percentage or an amount), replacing the other kind.
+
+### `@sharadox/work-web-library/feed-order`
+
+- `rankTask(task: FeedTask, properties: FeedOrderOptions): FeedEntry`: A task with what the feed computes for it: P (`jobPriority + taskPriority`), D, U (urgent: D at most `deadlineWindowDays` away, overdue included) and its blockers.
+- `compareFeedTasks(a: FeedEntry, b: FeedEntry): number`: The feed's order of two tasks, by its keys in turn: started before the rest, P descending, urgent first, D ascending (absent last), A ascending, the job's number, the item's position (job tasks after the items), the task's position, its id.
+- `orderTasks(tasks: readonly FeedTask[], options: FeedOrderOptions): FeedEntry[]`: Every task in the global feed order (Now's keys, whoever may do it), as the estimate takes them.
+- `selectFeed(tasks: readonly FeedTask[], options: FeedSelectOptions): Feed`: A person's feed from the open tasks of jobs that aren't canceled.
+- `firstPriority(entries: readonly { priority: number }[], jobPriority: number): number`: The task priority that puts a task of a job first ("Put First"): the highest P of the feed plus one, less the job's priority (0 for an empty feed).
+- `interface FeedTask`: An open task as the feed reads it.
+- `interface FeedEntry`: A task in a feed, with what the feed computed for it.
+- `interface FeedOrderOptions`: How the order is computed.
+- `interface FeedFilter`: What a feed may be narrowed to (kept in the URL); every list given must match.
+- `interface FeedSelectOptions extends FeedOrderOptions`: Whose feed, and how.
+- `interface Feed`: A person's feed.
+
+### `@sharadox/work-web-library/feed-read`
+
+- `readFeed(database: Kysely<WorkDatabase>, properties: FeedReadInput, options: FeedOptions): Promise<Feed>`: A person's feed (`selectFeed` over `readFeedTasks`): Now (started, then ready), Next (blocked, and scheduled within `showUpcomingDays`), On Hold and Assigned to Others, in the plan's order, optionally filtered, today being the options' day in the company's time zone.
+- `interface FeedReadInput`: Whose feed.
+
+### `@sharadox/work-web-library/feed-task-read`
+
+- `readFeedTasks(database: Kysely<WorkDatabase>, options: FeedOptions): Promise<EstimateTask[]>`: Every open task (from `task_open`) of the jobs that aren't canceled (and of items neither canceled nor pending a change), as the feed (`selectFeed`) and the estimate (`estimateJobs`) take them: its job's number, client, priority and times (accepted, the open quotation's sending, created), its item's position, its position, the Roles performing its task type, its assignees, its state (`readTaskState`, today in the company's time zone), its own priority, D (`propagateDeadlines` over the open tasks, with `task_type_duration` and the job's deadline), its available date and blockers (the work's and `readOutsideBlockers`'), whether its type may come before acceptance, the open tasks it waits for, its duration, its materials' expected day (from the material blockers: null without, `"unknown"` when one has no date, else the latest) and its outside date (`readOutsideDates`, an appointment's day).
+- `interface FeedOptions extends TaskOptions`: What the feed and the estimate need besides the task options: the company's working week and its windows.
+
+### `@sharadox/work-web-library/feed-view`
+
+- `FeedView(properties: FeedViewProperties): Element`: A person's feed of tasks (the role feed): Now (started, then ready), Next (blocked, with what each waits for, and scheduled soon), On Hold and Assigned to Others, in the feed's priority order; each task's state, item, job and due day, and its materials as the page draws them (`renderMaterials`); Start, Finish, Resume, and in its "More" menu Put First (to the top at once; only with `onPutFirst`), Add Note (asking for the note, with a loader on the card while it saves and the form back, text kept, when refused; only with `onNoteAdd`) and Put on Hold (asking why); and the timer bar with the running task and Stop Timer (Start Timer on a started task).
+- `interface FeedNames`: What the feed's cards are called: each task type's and item's words, by id.
+- `interface FeedViewProperties`
+
+### `@sharadox/work-web-library/hourly-cost-list`
+
+- `listHourlyCosts(database: Kysely<WorkDatabase>, staffMemberId: string, properties: Pick<WorkOptions, "currency">): Promise<HourlyCost[]>`: A staff member's hourly costs, the oldest first, in the company's currency.
+
+### `@sharadox/work-web-library/hourly-cost-set`
+
+- `setHourlyCost(database: Kysely<WorkDatabase>, properties: { staffMemberId: string; amount: number; effectiveFrom: string }): Promise<void>`: Sets what an hour of a staff member costs (`amount` in minor units) from `effectiveFrom` (`yyyy-mm-dd`) on, until a later one: the one of that date is replaced.
+
+### `@sharadox/work-web-library/item-base-price-copy`
+
+- `copyBasePrice(database: Kysely<WorkDatabase>, target: { itemId: string } | { itemTypeId: string }): Promise<void>`: Copies an item type's base price and tax rate into `item_price`: for one item (`itemId`, whatever it is: making it, or "Reset to Base Price", which also removes the price when the type has none), or for every item of a type whose price follows it (`itemTypeId`: no `item_price_manual`, not canceled, on a job not canceled and without an open or accepted quotation, so a sent quotation's prices never move).
+
+### `@sharadox/work-web-library/item-cancel`
+
+- `cancelItem(database: Kysely<WorkDatabase>, itemId: string): Promise<void>`: Cancels an item before its job's quotation is accepted (`item_canceled`): it stays in the job's history but leaves the next quotation (after acceptance, a change order removes it).
+
+### `@sharadox/work-web-library/item-create`
+
+- `LABEL_ALPHABET: "0123456789ABCDEFGHJKMNPQRSTVWXYZ"`: The Crockford base-32 alphabet (no I, L, O, U).
+- `createLabelCode(): string`: A random label code: 8 Crockford base-32 characters (40 bits).
+- `createItem(database: Kysely<WorkDatabase>, input: { jobId: string; itemType: string; description: string; quantity: number }): Promise<{ itemId: string; labelCode: string }>`: Creates an item in a job (after its others), of a type named by identifier, with a description and a quantity in the type's unit, and returns its id and label code.
+
+### `@sharadox/work-web-library/item-label-read`
+
+- `normalizeLabelCode(code: string): string | null`: A label code as typed or scanned, in its stored form: upper case, without spaces or hyphens, with the letters Crockford reads as digits (O as 0, I and L as 1); null when it can't be a code.
+- `readItemByLabel(database: Kysely<WorkDatabase>, code: string, currency: string): Promise<Item | null>`: The item a label's code names (as typed or scanned, see `normalizeLabelCode`), or null.
+
+### `@sharadox/work-web-library/item-list`
+
+- `listItems(database: Kysely<WorkDatabase>, jobId: string, currency: string): Promise<Item[]>`: Every item of a job in its order (canceled ones too, marked), with their prices, labels and discounts.
+
+### `@sharadox/work-web-library/item-lock`
+
+- `lockItem(database: Kysely<WorkDatabase>, itemId: string): Promise<{ id: string; jobId: string; itemTypeId: string }>`: Locks an item's job (see `lockJob`) for the rest of the transaction and checks the item may still change: it is not canceled, and its job's quotation isn't accepted (after that, a change order changes it; an item a change order adds may change until approved).
+
+### `@sharadox/work-web-library/item-price-reset`
+
+- `resetItemPrice(database: Kysely<WorkDatabase>, itemId: string): Promise<void>`: "Reset to Base Price": takes away an item's manual price and copies its type's base price and tax rate again (the item has no price when its type has none).
+
+### `@sharadox/work-web-library/item-price-set`
+
+- `setItemPrice(database: Kysely<WorkDatabase>, properties: { itemId: string; unitAmount: number }): Promise<void>`: Sets an item's unit price by hand (minor units, with or without tax as the company types prices), marking it manual (`item_price_manual`) so base price changes leave it; its tax rate stays, or is its type's when it had no price.
+
+### `@sharadox/work-web-library/item-read`
+
+- `readItem(database: Kysely<WorkDatabase>, itemId: string, currency: string): Promise<Item | null>`: Reads an item with its price, label and discounts, or null when there is none.
+
+### `@sharadox/work-web-library/item-select`
+
+- `readItems(database: Kysely<WorkDatabase>, where: (query: SelectQueryBuilder<{ approval: ApprovalTable; tax_rate: Nullable<TaxRateTable>; task_type: IdentifiedTable; task_type_role: TaskTypeRoleTable; task_type…, currency: string): Promise<Item[]>`: Reads items as `Item`, in their job's order (position, then creation), with their discounts: those the `where` callback keeps.
+- `interface Item`: An item of a job, with its price and discounts.
+
+### `@sharadox/work-web-library/item-state`
+
+- `ITEM_STATES: readonly ["canceled", "pending-change", "done", "blocked", "in-progress", "waiting"]`: Every item state, in the order its rule is tried.
+- `readItemState(properties: ItemFacts): ItemState`: An item's state from its facts and its tasks' states, the first rule that holds: canceled; pending change; done (every task finished, canceled ones aside, and at least one finished); blocked (some task blocked, none ready or started); in progress (a task started, or one finished while others are still open); otherwise waiting.
+- `type ItemState = "canceled" | "pending-change" | "done" | "blocked" | "in-progress" | "waiting"`: An item's state, computed from its facts and its tasks' states.
+- `interface ItemFacts`: The facts an item's state is read from.
+
+### `@sharadox/work-web-library/item-task-create`
+
+- `createItemTasks(database: Kysely<WorkDatabase>, itemId: string): Promise<string[]>`: Makes an item's tasks from its item type's task templates (each with its template's task type and position, its `task_template_origin`, and the templates' dependencies between them), in one transaction, and returns their ids in the templates' order.
+
+### `@sharadox/work-web-library/item-update`
+
+- `updateItem(database: Kysely<WorkDatabase>, properties: { itemId: string; description?: string; quantity?: number }): Promise<void>`: Changes an item's description and quantity, all or nothing; anything left out stays.
+
+### `@sharadox/work-web-library/job-cancel`
+
+- `cancelJob(database: Kysely<WorkDatabase>, properties: { jobId: string; reason: string }): Promise<void>`: Cancels a job with its reason, in one transaction with what it causes: its open tasks are canceled (`task_canceled`), its approvals still draft or sent are withdrawn (`approval_withdrawn`), and so are its quotations still draft or sent (`quotation_withdrawn`), so none can be accepted afterwards.
+
+### `@sharadox/work-web-library/job-close`
+
+- `closeJob(database: Kysely<WorkDatabase>, jobId: string): Promise<void>`: Closes a delivered job (`job_closed`): nothing more happens to it.
+
+### `@sharadox/work-web-library/job-complete-deliver`
+
+- `deliverCompleteJob(database: Kysely<WorkDatabase>, jobId: string): Promise<boolean>`: Writes `job_delivered` when a job is complete, and says whether it did: the job has an accepted quotation, isn't canceled or delivered already, and either every job-level task (canceled ones aside) is finished, or, with none, every active item (neither canceled nor pending a change, at least one) is done (each of its tasks finished or canceled, at least one finished).
+
+### `@sharadox/work-web-library/job-create`
+
+- `createJob(database: Kysely<WorkDatabase>, input: JobCreateInput, options: WorkOptions): Promise<{ jobId: string; number: string }>`: Creates a job for a client, all or nothing, and returns its id and number (the next of the options' job numbering, `J-2027-0001`).
+- `interface JobCreateInput`: What a new job needs: its client (a party-web-library party) and a title; the rest is optional.
+
+### `@sharadox/work-web-library/job-deadline-set`
+
+- `setJobDeadline(database: Kysely<WorkDatabase>, properties: { jobId: string; deadlineOn: string | null }): Promise<void>`: Sets the date a job is due (carried backward through its tasks' dependencies) (`yyyy-mm-dd`), or removes it with null.
+
+### `@sharadox/work-web-library/job-delete`
+
+- `deleteJob(database: Kysely<WorkDatabase>, jobId: string): Promise<void>`: Deletes a job that never had a quotation sent, with everything it holds (items, prices, discounts, draft quotations, tasks, notes).
+
+### `@sharadox/work-web-library/job-deliver`
+
+- `deliverJob(database: Kysely<WorkDatabase>, jobId: string): Promise<void>`: Marks an accepted job delivered by hand (`job_delivered`), when none of its job-level tasks is still open.
+
+### `@sharadox/work-web-library/job-estimate`
+
+- `estimateJobs(tasks: readonly EstimateTask[], options: EstimateOptions): Estimate`: When every open task of every accepted job is expected to be done: a deterministic list schedule.
+- `interface EstimateTask extends FeedTask`: An open task of an accepted job, as the estimate needs it.
+- `interface WorkerAbsence`: Days a person doesn't work, both included.
+- `interface Worker`: A person who does tasks.
+- `interface EstimateOptions`: What the estimate is computed with.
+- `interface TaskEstimate`: When a task is expected to be done.
+- `interface JobEstimate`: When a job is expected to be done.
+- `interface Estimate`: The estimate of every job and task given.
+
+### `@sharadox/work-web-library/job-finish-estimate-set`
+
+- `setJobFinishEstimate(database: Kysely<WorkDatabase>, properties: { jobId: string; finishOn: string | null }): Promise<void>`: Sets the finish date staff promise the client, shown instead of the computed estimate (`yyyy-mm-dd`), or removes it with null.
+
+### `@sharadox/work-web-library/job-labor-read`
+
+- `readJobLabor(database: Kysely<WorkDatabase>, jobId: string, options: Pick<WorkOptions, "currency" | "timeZone" | "now">): Promise<JobLabor>`: A job's labor (for Profit per Job): the minutes on its tasks whose task type counts as labor (`task_type_labor`), running ones up to now, and their cost at each staff member's hourly cost effective on each entry's day, per staff member and in total; minutes without a known hourly cost are reported in `uncostedMinutes`.
+
+### `@sharadox/work-web-library/job-list`
+
+- `listJobs(database: Kysely<WorkDatabase>, properties: JobListInput, options: Pick<WorkOptions, "timeZone" | "now">): Promise<Page<JobSummary>>`: A page of jobs as lists show them (`JobSummary`), newest first, up to 100 at a time (`readPage`): all of them, or those in a state (on today in the company's time zone), of a client, or whose number or title holds every word searched (case aside).
+- `interface JobListInput extends PageInput`: Which jobs to list, and which page.
+
+### `@sharadox/work-web-library/job-lock`
+
+- `lockJob(database: Kysely<WorkDatabase>, jobId: string, properties?: { open?: boolean }): Promise<LockedJob>`: Locks a job's row for the rest of the transaction (so two changes to it wait for each other) and reads its facts.
+- `interface LockedJob`: A locked job's facts.
+
+### `@sharadox/work-web-library/job-note-add`
+
+- `addJobNote(database: Kysely<WorkDatabase>, properties: { jobId: string; text: string }): Promise<string>`: Adds a note to a job, whatever its state (who wrote it is the transaction's actor, in `created_by`), and returns its id.
+
+### `@sharadox/work-web-library/job-note-delete`
+
+- `deleteJobNote(database: Kysely<WorkDatabase>, properties: { jobId: string; noteId: string }): Promise<void>`: Deletes a note of a job.
+
+### `@sharadox/work-web-library/job-operation`
+
+- `createJobOperations(options: JobOperationOptions): { job-list; job-read; job-create; job-update; job-cancel; job-delete; job-priority-set; job-start-set; … 17 more }`: The operations on jobs, items, discounts and the work's configuration, each declared once for an application's operation registry (its API routes, server actions, OpenAPI and `llms.txt`): `job-list`, `job-read`, `job-create`, `job-update`, `job-cancel`, `job-delete`, `job-priority-set`, `job-start-set`, `job-deadline-set`, `job-estimate-set`, `job-note-add`, `job-note-delete`, `item-list`, `item-read`, `item-create`, `item-update`, `item-price-set`, `item-price-reset`, `item-cancel`, `item-label-read`, `discount-create`, `discount-update`, `discount-delete`, `configuration-read` and `configuration-update`.
+- `interface JobOperationOptions extends WorkOptions`: What the job operations need: the company's work options, and its Roles' ids for the configuration's task types.
+
+### `@sharadox/work-web-library/job-priority-set`
+
+- `setJobPriority(database: Kysely<WorkDatabase>, properties: { jobId: string; priority: number | null }): Promise<void>`: Sets a job's priority (higher comes first in every feed, added to each task's own), or removes it with null.
+
+### `@sharadox/work-web-library/job-read`
+
+- `readJob(database: Kysely<WorkDatabase>, jobId: string, options: Pick<WorkOptions, "currency" | "timeZone" | "now">): Promise<Job | null>`: Reads a job (null when there is none): its summary with its state (`readJobState` from its facts, on today in the company's time zone), address, cancel reason, notes (oldest first), job discounts and counts (items not canceled, tasks, open tasks, quotations).
+
+### `@sharadox/work-web-library/job-select`
+
+- `jobStateExpression(today: string): RawBuilder<JobState>`: A job's state in SQL, the same rules as `readJobState` (for filtering a list by state).
+- `selectJobs(database: Kysely<WorkDatabase>): SelectQueryBuilder<{ approval: ApprovalTable; tax_rate: TaxRateTable; task_type: IdentifiedTable; task_type_role: TaskTypeRoleTable; task_type_duration: TaskTyp…`: Selects jobs with everything a summary needs (their facts, priority and dates), for `toJobSummary`.
+- `type JobRow = Awaited<ReturnType<ReturnType<typeof selectJobs>["executeTakeFirstOrThrow"]>>`: A row of `selectJobs`.
+- `toJobSummary(row: { id; number; title; created_at; client_party_id; priority; canceled; closed; … 7 more }, today: string): JobSummary`: A row of `selectJobs` as a summary, its state read from its facts by `readJobState` on `today`.
+- `interface JobSummary`: A job as lists show it.
+- `interface WorkNote`: A note on a job or a task.
+- `interface Discount`: A discount on an item or on the whole job: a percentage (basis points) or an amount, one of them.
+- `interface Job extends JobSummary`: A job with its address, cancel reason, notes, job discounts and counts.
+
+### `@sharadox/work-web-library/job-start-set`
+
+- `setJobStart(database: Kysely<WorkDatabase>, properties: { jobId: string; startOn: string | null }): Promise<void>`: Sets the date a job may start (no task of it is ready before) (`yyyy-mm-dd`), or removes it with null.
+
+### `@sharadox/work-web-library/job-state`
+
+- `JOB_STATES: readonly ["canceled", "closed", "delivered", "in-progress", "booked", "accepted", "quoted", "draft"]`: Every job state, in the order its rule is tried.
+- `readJobState(facts: JobFacts): JobState`: A job's state from its facts, the first rule that holds: canceled, closed, delivered; with an accepted quotation, in progress (a task started), booked (its start after today) or accepted; quoted (a sent quotation); otherwise draft.
+- `type JobState = "canceled" | "closed" | "delivered" | "in-progress" | "booked" | "accepted" | "quoted" | "draft"`: A job's state, computed from its facts.
+- `interface JobFacts`: The facts a job's state is read from.
+
+### `@sharadox/work-web-library/job-task-create`
+
+- `createJobTasks(database: Kysely<WorkDatabase>, jobId: string, properties?: JobTaskCreateOptions): Promise<string[]>`: Makes a job's tasks, in one transaction, and returns the new ones' ids: every active item's tasks (`createItemTasks`, items neither canceled nor pending a change, in their order), then the job-level tasks from `job_task_template` (the optional ones only when their key is in `optionalKeys`), each with its position, `task_job_template_origin`, `task_after_items` when its template waits for the items, and the templates' dependencies between the tasks made.
+- `interface JobTaskCreateOptions`: Which of the job's optional tasks to make.
+
+### `@sharadox/work-web-library/job-total-calculate`
+
+- `calculateJobTotals(database: Kysely<WorkDatabase>, jobId: string, options: Pick<WorkOptions, "currency" | "pricesIncludeTax" | "taxRounding">): Promise<JobTotals>`: A job's lines and totals as a quotation would freeze them now, added up by money-web-library's `calculateTotals` (prices with or without tax, and `taxRounding`, from the options): the active items (neither canceled nor waiting on a change order) in position order, each with its price, its own discounts and its share of the job's discounts (each kind's percentages, then fixed amounts, in the order they were made), its net, tax and total; the totals and the amounts per rate.
+- `interface JobTotalDiscount`: One discount as it applies: its row, its description, its percentage (null for a fixed amount) and what it took.
+- `interface JobTotalLine`: One active item's amounts.
+- `interface JobTotalRate`: The amounts at one tax rate.
+- `interface JobTotals`: A job's lines and totals, as a quotation would freeze them now.
+
+### `@sharadox/work-web-library/job-total-read`
+
+- `readJobTotal(database: Kysely<WorkDatabase>, jobId: string, options: Pick<WorkOptions, "currency" | "pricesIncludeTax" | "taxRounding">): Promise<Money | null>`: A job's total now (`calculateJobTotals`), or null while one of its active items has no price (`item-unpriced`); any other refusal is thrown.
+
+### `@sharadox/work-web-library/job-update`
+
+- `updateJob(database: Kysely<WorkDatabase>, properties: { jobId: string; title?: string; addressId?: string | null }): Promise<void>`: Changes a job's title and address (an address-web-library address; null removes it), all or nothing; anything left out stays.
+
+### `@sharadox/work-web-library/job-value-set`
+
+- `type JobValueTable = { table: "job_priority"; column: "value"; value: number | null } | { table: "job_start"; column: "starts_on"; value: string | null } | { table: "job_deadline"; …`: A job's presence table holding one value, and its column.
+- `setJobValue(database: Kysely<WorkDatabase>, jobId: string, properties: JobValueTable): Promise<void>`: Sets one of a job's optional values (its presence row made or changed), or removes it (null), on a job neither canceled nor closed.
+
+### `@sharadox/work-web-library/job-view`
+
+- `JobView(properties: JobViewProperties): Element`: A job's page: its number, title, state, dates and how many tasks are done; its items, each with its quantity, state (`readItemState`) and tasks (each with its state and the tasks it waits for); then the job's own tasks (for the staff; the client, `audience="client"`, sees the items' states without the tasks).
+- `interface JobViewProperties`
+
+### `@sharadox/work-web-library/money-read`
+
+- `readMoney(value: string | number, currency: string): Money`: An amount column (`bigint` minor units, read as text or a number by the driver) as `Money`.
+
+### `@sharadox/work-web-library/number-next`
+
+- `writeNumber(format: NumberFormat, year: number, value: number): string`: A display number written in its format.
+- `nextNumber(database: Kysely<WorkDatabase>, kind: string, format: NumberFormat, properties: { timeZone: string; now: Date }): Promise<string>`: Takes the next display number of a kind (`job`, `quotation`, `payment-request`…): one counter per kind; its sequence is `<kind>-<year>` when the format is yearly (the year in the company's time zone), else `<kind>`, counted in the `sequence` table so two at once never get the same one.
+
+### `@sharadox/work-web-library/operation-context`
+
+- `createOperationContext(known?: Partial<OperationContext>): OperationContext`: A trusted context, naming nobody unless told: the application fills it from the session and the request.
+- `requireCallerAccount(context: OperationContext): string`: The caller's Account, for an operation acting for them (their feed, "Put First", their timer); refuses `caller-missing` when the context names none.
+- `requireCallerProof(context: OperationContext): CallerProof`: What a proof copies from the caller (the Account, the person, the address and the browser); refuses `caller-missing` when any is unknown.
+- `interface OperationPerson`: The person an approval or acceptance proof copies, as the account system names them.
+- `interface OperationContext`: Who calls an operation, as the application knows it from the session and the request (never from the input an agent or a browser sends): the signed-in Account, its Roles, the person's Name, Identifier and Email, the request's address and browser.
+- `interface CallerProof`: What a proof (an acceptance, an approval) copies from the caller.
+
+### `@sharadox/work-web-library/quotation-accept`
+
+- `acceptQuotation(database: Kysely<WorkDatabase>, properties: QuotationAcceptInput, options: QuotationAcceptOptions): Promise<QuotationAccepted>`: Accepts a sent quotation for its client and stores the proof: `quotation_accepted` (the typed name, address, browser, and the SHA-256 of the terms and of the PDF the client saw), `quotation_accepted_by` (the Account as it was), `quotation_accepted_account` (the live link) and, when asked, `quotation_accepted_early_start`; makes the job's tasks (`createJobTasks`: every active item's and the job's own, optional ones aside); then calls `options.onAccepted` in the same transaction.
+- `interface QuotationAcceptInput`: A client accepting a quotation, and the proof kept of it.
+- `interface QuotationAccepted`: What `onAccepted` is told.
+- `interface QuotationAcceptOptions extends Pick<WorkOptions, "now" | "timeZone">`: The options accepting needs: the company's clock, and what else must happen in the same transaction.
+
+### `@sharadox/work-web-library/quotation-client-view`
+
+- `QuotationClientView(properties: QuotationClientViewProperties): Element`: The client's view of a quotation: its number, state and last valid day; its lines (description with each discount, quantity, unit price, VAT rate, net) in a table that scrolls on its own on narrow screens; the totals with VAT per rate; links to the terms and the PDF (opened beside the page; each only when given); and, while it is sent, the answer: Accept, once the full name is typed and the terms ticked (with the early start choice), or Decline with an optional reason.
+- `interface QuotationClientAccept`: What the client gives to accept (`quotation-accept`'s input, without the quotation).
+- `interface QuotationClientViewProperties`
+
+### `@sharadox/work-web-library/quotation-decline`
+
+- `declineQuotation(database: Kysely<WorkDatabase>, properties: { quotationId: string; reasonText?: string }): Promise<void>`: Declines a sent quotation (`quotation_declined`), with the client's reason when they gave one (trimmed; a blank one is none).
+
+### `@sharadox/work-web-library/quotation-editor`
+
+- `QuotationEditor(properties: QuotationEditorProperties): Element`: The staff's quotation editor for a job not yet accepted: its lines (each with its quantity, unit price, edited in place with Edit Price, Save and Cancel, its VAT rate and Remove), Add Item (item type, description, quantity), the job's discounts (a percentage or a fixed amount) with Add Discount and Remove, the totals with VAT per rate, and Send once every line has a price.
+- `interface QuotationEditorItemType`: An item type to add, by identifier, with its name in the page's language.
+- `interface QuotationEditorItemAdd`: A new item, as the editor's Add Item form gives it (`item-create`'s input, without the job).
+- `type QuotationEditorDiscountAdd = { description: string; basisPoints: number; amount?: undefined } | { description: string; amount: number; basisPoints?: undefined }`: A new job discount: a percentage in basis points, or an amount in minor units (`discount-create`).
+- `interface QuotationEditorProperties`
+
+### `@sharadox/work-web-library/quotation-expire`
+
+- `expireQuotations(database: Kysely<WorkDatabase>, options: Pick<WorkOptions, "now" | "timeZone">): Promise<string[]>`: The hourly job: every sent quotation whose last day (`valid_until`, in the company's time zone) has passed gets `quotation_expired`.
+
+### `@sharadox/work-web-library/quotation-extend`
+
+- `extendQuotation(database: Kysely<WorkDatabase>, properties: { quotationId: string; validUntil: string }, options: Pick<WorkOptions, "now" | "timeZone">): Promise<void>`: Extends an expired quotation ("Extend", staff): deletes `quotation_expired` and moves `valid_until` to a day from today on, so it is sent and open again.
+
+### `@sharadox/work-web-library/quotation-fact-check`
+
+- `checkQuotationFacts(transaction: Kysely<WorkDatabase>): Promise<void>`: Runs the quotation facts' checks (`quotation_state_check`, deferred to the commit) now, inside the transaction, then defers them again: so a function changing facts gets the refusal itself (as a `23514`) even when it joins a caller's transaction.
+
+### `@sharadox/work-web-library/quotation-file-attach`
+
+- `attachQuotationFile(database: Kysely<WorkDatabase>, properties: { quotationId: string; fileId: string; sha256: string }): Promise<void>`: Attaches the rendered PDF (file-web-library's file, by id) and its SHA-256 (lowercase hexadecimal) to a draft quotation, before it is sent; the acceptance proof records that hash.
+
+### `@sharadox/work-web-library/quotation-find`
+
+- `selectQuotationFacts(): (AliasedRawBuilder<boolean, "sent"> | AliasedRawBuilder<boolean, "withdrawn"> | AliasedRawBuilder<boolean, "accepted"> | AliasedRawBuilder<boolean, "declined"> …`: The selections of a quotation's facts (`sent`, `accepted`, `declined`, `expired`, `withdrawn`), for a query from `quotation`, to give `readQuotationState`.
+- `findQuotation(database: Kysely<WorkDatabase>, quotationId: string, properties?: { lock?: boolean }): Promise<FoundQuotation>`: A quotation with its job, number, validity and state; with `lock`, its row is locked until the transaction ends, so two transitions of one quotation run one after the other.
+- `interface FoundQuotation`: A quotation as the transitions need it: its job, number, validity and state.
+
+### `@sharadox/work-web-library/quotation-freeze`
+
+- `freezeQuotation(database: Kysely<WorkDatabase>, properties: QuotationFreezeInput, options: WorkOptions): Promise<FrozenQuotation>`: Freezes a job as it is now into a draft quotation (the job's next version, the next quotation number): every active item's line (description, quantity, unit price and every amount, from `calculateJobTotals`), each line's own discounts, the job's discounts, the amounts per tax rate, the totals and the terms.
+- `interface QuotationFreezeInput`: What to freeze: the job, how many days the quotation is valid, and the terms it is offered under.
+- `interface FrozenQuotation`: A frozen draft quotation.
+
+### `@sharadox/work-web-library/quotation-job-check`
+
+- `checkQuotationJob(database: Kysely<WorkDatabase>, jobId: string): Promise<void>`: Checks a job may still be quoted: refuses `job-canceled`, and `job-accepted` (detail `quotationId`, the accepted one) once one of its quotations is accepted, as an accepted job changes through change orders.
+
+### `@sharadox/work-web-library/quotation-list`
+
+- `listQuotations(database: Kysely<WorkDatabase>, properties: QuotationListInput, options: Pick<WorkOptions, "currency">): Promise<Page<QuotationSummary>>`: A page of quotations, newest first (`readPage`, up to 100 at a time): one job's, every quotation of one client party's jobs, or every one.
+- `interface QuotationListInput`: Which quotations to list: one job's, one client's, or every one; and which page.
+- `interface QuotationSummary`: A quotation as lists show it.
+
+### `@sharadox/work-web-library/quotation-operation`
+
+- `createQuotationOperations(options: QuotationOperationOptions): { job-total-read; quotation-list; quotation-read; quotation-freeze; quotation-file-attach; quotation-send; quotation-withdraw; quotation-extend; … 3 more }`: The totals and quotation operations, each declared once for an application's operation registry (its API routes, server actions, OpenAPI and `llms.txt`): `job-total-read`, `quotation-list`, `quotation-read`, `quotation-freeze`, `quotation-file-attach`, `quotation-send`, `quotation-withdraw`, `quotation-extend`, `quotation-accept`, `quotation-decline` and `quotation-view-record`.
+- `interface QuotationOperationOptions extends WorkOptions, Pick<QuotationAcceptOptions, "onAccepted">`: What the quotation operations need: the company's options, and what accepting also does.
+
+### `@sharadox/work-web-library/quotation-read`
+
+- `readQuotation(database: Kysely<WorkDatabase>, quotationId: string, options: Pick<WorkOptions, "currency">): Promise<Quotation | null>`: One quotation as frozen: its lines (with their own discounts and the item type's unit), its discounts, the amounts per tax rate and the totals; its state (`readQuotationState`), PDF, terms, when each fact happened, how often and when it was last viewed, and the acceptance proof.
+- `type QuotationUnit = "piece" | "meter" | "square-meter"`: The unit an item's quantity is in, from its type.
+- `interface QuotationDiscount`: A discount as frozen: its description and what it took off.
+- `interface QuotationLine`: One frozen line.
+- `interface QuotationRate`: The amounts at one tax rate.
+- `interface QuotationFactTimes`: When each of a quotation's facts happened (null: it hasn't).
+- `interface QuotationAcceptance`: The acceptance proof.
+- `interface Quotation`: A quotation as frozen, with its state, file, terms, facts, views and proof.
+
+### `@sharadox/work-web-library/quotation-send`
+
+- `sendQuotation(database: Kysely<WorkDatabase>, quotationId: string, options: Pick<WorkOptions, "now" | "timeZone">): Promise<{ withdrawnQuotationId: string | null }>`: Marks a draft quotation sent (`quotation_sent`) and, in the same transaction, withdraws the job's open sent quotation, which it replaces (answered as `withdrawnQuotationId`, null when there was none).
+
+### `@sharadox/work-web-library/quotation-state`
+
+- `QUOTATION_STATES: readonly ["draft", "sent", "accepted", "declined", "expired", "withdrawn"]`: Every quotation state.
+- `QUOTATION_TRANSITIONS: { send; accept; decline; expire; withdraw; extend }`: The states each transition is allowed from.
+- `readQuotationState(properties: QuotationFacts): QuotationState`: A quotation's state from its facts: withdrawn, accepted, declined, expired, sent, otherwise draft.
+- `checkQuotationTransition(state: QuotationState, transition: QuotationTransition): QuotationTransitionRefusal | null`: Whether a transition is allowed from a quotation's state: null when it is, else why not.
+- `type QuotationState = "draft" | "sent" | "accepted" | "declined" | "expired" | "withdrawn"`: A quotation's state, computed from its facts.
+- `interface QuotationFacts`: The facts a quotation's state is read from: which of its fact tables have its row.
+- `type QuotationTransition = "send" | "accept" | "decline" | "expire" | "withdraw" | "extend"`: What can be done to a quotation; `extend` undoes an expiry.
+- `type QuotationTransitionRefusal = "quotation-not-draft" | "quotation-not-sent" | "quotation-not-expired" | "quotation-not-open"`: Why a quotation transition is refused.
+
+### `@sharadox/work-web-library/quotation-total`
+
+- `QuotationTotal(properties: QuotationTotalProperties): Element`: A quotation's totals: the subtotal, the discounts (items' and the job's together, when there are any), the net, the VAT of each rate on its base, and the total, as a description list.
+- `interface QuotationTotalValues`: The totals a quotation or a job's totals have in common (`Quotation`, `JobTotals`).
+- `interface QuotationTotalProperties`
+
+### `@sharadox/work-web-library/quotation-view-record`
+
+- `recordQuotationView(database: Kysely<WorkDatabase>, properties: { quotationId: string; ipHash: string }): Promise<void>`: Records that the client opened a quotation (`quotation_viewed`, one row each time), with a SHA-256 of their address (lowercase hexadecimal, never the address itself).
+
+### `@sharadox/work-web-library/quotation-withdraw`
+
+- `withdrawQuotation(database: Kysely<WorkDatabase>, quotationId: string): Promise<void>`: Withdraws a draft or sent quotation (`quotation_withdrawn`): staff canceled it, or replace it with a new version.
+
+### `@sharadox/work-web-library/running-time-entry-read`
+
+- `readRunningTimeEntry(database: Kysely<WorkDatabase>, staffMemberId: string, options: Pick<WorkOptions, "now">): Promise<TimeEntry | null>`: A staff member's running time entry (for the timer bar: its task, its start and its minutes so far), or null.
+
+### `@sharadox/work-web-library/sequence-set`
+
+- `setSequence(database: Kysely<WorkDatabase>, properties: { identifier: string; lastValue: number }): Promise<void>`: Sets where a sequence of display numbers stands (`quotation` at 53, so the next is 54): for a company moving to the platform with its own count.
+
+### `@sharadox/work-web-library/staff-member`
+
+- `STAFF_MEMBER_NAME_MAXIMUM_LENGTH: 200`: The longest staff member name.
+- `normalizeStaffMemberName(name: string): string`: A staff member's name, trimmed, or `WorkRefusal("staff-member-name-invalid")` when empty or longer than 200.
+- `selectStaffMembers(database: Kysely<WorkDatabase>): SelectQueryBuilder<{ approval: ApprovalTable; tax_rate: TaxRateTable; task_type: IdentifiedTable; task_type_role: TaskTypeRoleTable; task_type_duration: TaskTyp…`: The query reading staff members as `StaffMember`s (with their Account), for the read and list functions to narrow.
+- `toStaffMember(row: { id: string; name: string; created_at: Date; account_id: string | null }): StaffMember`: A row of `selectStaffMembers` as a `StaffMember`.
+- `interface StaffMember`: Someone whose time is recorded: kept for labor history after their Account goes.
+- `interface HourlyCost`: What an hour of a staff member costs from a date on, until the next one.
+
+### `@sharadox/work-web-library/staff-member-create`
+
+- `createStaffMember(database: Kysely<WorkDatabase>, properties: { name: string; accountId?: string }): Promise<string>`: Creates a staff member and returns its id: `name` is the Account's Name, copied by the platform (or typed, for someone without an Account), linked to `accountId` when given.
+
+### `@sharadox/work-web-library/staff-member-link`
+
+- `linkStaffMember(database: Kysely<WorkDatabase>, properties: { staffMemberId: string; accountId: string }): Promise<void>`: Links a staff member to an Account (the person who signs in as it records their own time).
+
+### `@sharadox/work-web-library/staff-member-list`
+
+- `listStaffMembers(database: Kysely<WorkDatabase>): Promise<StaffMember[]>`: Every staff member (a company has few), in alphabetical order of their names, case aside.
+
+### `@sharadox/work-web-library/staff-member-read`
+
+- `readStaffMember(database: Kysely<WorkDatabase>, staffMemberId: string): Promise<StaffMember | null>`: One staff member with its Account, or null when there is none of that id.
+
+### `@sharadox/work-web-library/staff-member-unlink`
+
+- `unlinkStaffMember(database: Kysely<WorkDatabase>, staffMemberId: string): Promise<void>`: Unlinks a staff member from its Account, keeping the staff member, its name and its time.
+
+### `@sharadox/work-web-library/staff-member-update`
+
+- `updateStaffMember(database: Kysely<WorkDatabase>, properties: { staffMemberId: string; name: string }): Promise<void>`: Renames a staff member (the platform does it whenever a linked Account's Name changes).
+
+### `@sharadox/work-web-library/task`
+
+- `interface TaskSummary`: A task as lists show it.
+- `interface TaskFact`: When something happened to a task, and who did it (the acting Application Account, null for a system job).
+- `interface TaskNote`: A note on a task.
+- `interface TaskDetail extends TaskSummary`: A task with everything about it.
+- `type TaskTarget = { itemId: string; jobId?: undefined } | { jobId: string; itemId?: undefined }`: What a task belongs to: an item, or its job.
+
+### `@sharadox/work-web-library/task-assign`
+
+- `assignTask(database: Kysely<WorkDatabase>, properties: { taskId: string; accountId: string }): Promise<void>`: Assigns an open task to an Account (`task_assignee`): from then on only its assignees have it in their feeds.
+
+### `@sharadox/work-web-library/task-blocker-read`
+
+- `readTaskBlockers(database: Kysely<WorkDatabase>, taskIds: readonly string[]): Promise<Map<string, Blocker[]>>`: What blocks each task on the work side, by task id (every id given that exists, `[]` when nothing does): `dependency` blockers for each required task neither finished nor canceled (a task after the items waits for every open task of the job's active items, those neither canceled nor pending a change, in their order), then `approval` blockers for each `approval_blocks_task` whose approval is neither approved nor withdrawn.
+
+### `@sharadox/work-web-library/task-cancel`
+
+- `cancelTask(database: Kysely<WorkDatabase>, properties: { taskId: string }, options: TaskOptions): Promise<{ jobDelivered: boolean }>`: Cancels an open task (`task_canceled`; a hold is deleted with it) and, in the same transaction, delivers its job when the tasks left are all finished (`deliverCompleteJob`), saying whether it did.
+
+### `@sharadox/work-web-library/task-cancel-write`
+
+- `writeTaskCancel(database: Kysely<WorkDatabase>, taskIds: readonly string[]): Promise<void>`: Writes the cancellation of tasks, as canceling a task does: their holds are deleted and `task_canceled` written for each still open (finished or canceled ones are left as they are).
+
+### `@sharadox/work-web-library/task-create`
+
+- `createTask(database: Kysely<WorkDatabase>, input: TaskCreateInput): Promise<string>`: Adds a task by hand to an item or to the job (exactly one of `itemId` and `jobId`), of a task type, at a position (after the last of its item's or job's tasks when absent), with an optional first note, in one transaction, and returns its id.
+- `type TaskCreateInput = TaskTarget & { taskTypeId: string; position?: number; note?: string }`: A task added by hand to an item or to the job.
+
+### `@sharadox/work-web-library/task-deadline-set`
+
+- `setTaskDeadline(database: Kysely<WorkDatabase>, properties: { taskId: string; dueOn: string | null }): Promise<void>`: Sets the day a task is due (`task_deadline`, `yyyy-mm-dd`: the feed's D is the earliest of it and what the job's deadline leaves it), or removes it with null.
+
+### `@sharadox/work-web-library/task-dependency-add`
+
+- `addTaskDependency(database: Kysely<WorkDatabase>, properties: { taskId: string; requiredTaskId: string }): Promise<void>`: Makes a task depend on another of the same job (`task_dependency`: it is blocked until the required one is finished or canceled); one already there changes nothing.
+
+### `@sharadox/work-web-library/task-dependency-remove`
+
+- `removeTaskDependency(database: Kysely<WorkDatabase>, properties: { taskId: string; requiredTaskId: string }): Promise<void>`: Takes a dependency off a task; one not there changes nothing.
+
+### `@sharadox/work-web-library/task-finish`
+
+- `finishTask(database: Kysely<WorkDatabase>, properties: { taskId: string }, options: TaskOptions): Promise<{ jobDelivered: boolean }>`: Finishes a ready or started task (`task_finished`; from ready it writes `task_started` too) and, in the same transaction, delivers its job when that made it complete (`deliverCompleteJob`), saying whether it did.
+
+### `@sharadox/work-web-library/task-first-put`
+
+- `putTaskFirst(database: Kysely<WorkDatabase>, properties: FeedReadInput & { taskId: string }, options: FeedOptions): Promise<number>`: "Put First": sets a task's priority so that its P is one above the highest P of the other tasks in the person's feed (Now, Next and On Hold; `firstPriority`, less its job's priority), in one transaction, and returns the `task_priority` set.
+
+### `@sharadox/work-web-library/task-hold`
+
+- `holdTask(database: Kysely<WorkDatabase>, properties: { taskId: string; reason: string }, options: TaskOptions): Promise<void>`: Puts a ready, started, scheduled or blocked task on hold with a reason (`task_hold`), stopping the timers running on it now (resuming it starts the resumer's again).
+
+### `@sharadox/work-web-library/task-list`
+
+- `listTasks(database: Kysely<WorkDatabase>, properties: TaskTarget, options: TaskOptions): Promise<TaskSummary[]>`: Every task of a job (its items' tasks in the items' order, then the job's own) or of one item, each in its position's order, as lists show them (`TaskSummary`).
+
+### `@sharadox/work-web-library/task-note-add`
+
+- `addTaskNote(database: Kysely<WorkDatabase>, properties: { taskId: string; text: string }): Promise<string>`: Adds a note to a task (who wrote it is the transaction's actor, in `created_by`) and returns its id.
+
+### `@sharadox/work-web-library/task-operation`
+
+- `createTaskOperations(options: TaskOperationOptions): { task-list; task-read; task-create; task-update; task-start; task-finish; task-hold; task-resume; … 12 more }`: The task and feed operations, each declared once for an application's operation registry (its API routes, server actions, OpenAPI and `llms.txt`): `task-list`, `task-read`, `task-create`, `task-update` (adds a note), `task-start`, `task-finish`, `task-hold`, `task-resume`, `task-reopen`, `task-cancel`, `task-assign`, `task-unassign`, `task-priority-set`, `task-first-put`, `task-start-set`, `task-deadline-set`, `task-dependency-add`, `task-dependency-remove`, `feed-read` and `feed-estimate-read`.
+- `interface TaskOperationOptions extends FeedOptions`: What the task operations need: the feed's options, and who works (for the estimate).
+
+### `@sharadox/work-web-library/task-priority-set`
+
+- `setTaskPriority(database: Kysely<WorkDatabase>, properties: { taskId: string; value: number | null }): Promise<void>`: Sets a task's own priority (`task_priority`, added to its job's in the feed: higher comes first, negative sinks), or removes it with null (0).
+
+### `@sharadox/work-web-library/task-read`
+
+- `readTask(database: Kysely<WorkDatabase>, taskId: string, options: TaskOptions): Promise<TaskDetail | null>`: One task with everything about it (`TaskDetail`): its summary (state from `readTaskState`, blockers, available date, own start, deadline and priority, assignees, dependencies), the template that made it, its notes, and its facts with their times and actors (started, finished, canceled, the hold and its reason, each reopening and its reason); null when it isn't there.
+
+### `@sharadox/work-web-library/task-reopen`
+
+- `reopenTask(database: Kysely<WorkDatabase>, properties: { taskId: string; reason: string }, options: TaskOptions): Promise<void>`: Reopens a finished task with a reason, in one transaction: deletes its `task_finished` (so it is open, and started, again) and writes `task_reopened`.
+
+### `@sharadox/work-web-library/task-require`
+
+- `requireTask(database: Kysely<WorkDatabase>, taskId: string, properties?: { lock?: boolean }): Promise<{ jobId: string }>`: A task's job id, refusing a task that isn't there with `WorkRefusal("task-missing")`; with `lock`, the task's row is locked until the transaction ends.
+
+### `@sharadox/work-web-library/task-resume`
+
+- `resumeTask(database: Kysely<WorkDatabase>, properties: { taskId: string; accountId?: string | null }, options: TaskOptions): Promise<void>`: Resumes a task on hold (deletes its `task_hold`) and, when it had been started and the caller's `accountId` is given, starts their timer on it again (`startTaskTimer`).
+
+### `@sharadox/work-web-library/task-start`
+
+- `startTask(database: Kysely<WorkDatabase>, properties: { taskId: string; accountId?: string | null }, options: TaskOptions): Promise<void>`: Starts a ready task (`task_started`) and, given the caller's `accountId`, their timer on it (`startTaskTimer`: a running time entry for the staff member linked to that Account, so the time reports count the work).
+
+### `@sharadox/work-web-library/task-start-set`
+
+- `setTaskStart(database: Kysely<WorkDatabase>, properties: { taskId: string; startsOn: string | null }): Promise<void>`: Sets the day before which a task isn't ready (`task_start`, `yyyy-mm-dd`: it is scheduled until then), or removes it with null.
+
+### `@sharadox/work-web-library/task-state`
+
+- `TASK_STATES: readonly ["canceled", "finished", "on-hold", "started", "blocked", "scheduled", "ready"]`: Every task state, in the order its rule is tried.
+- `readTaskState(properties: TaskFacts): TaskState`: A task's state from its facts, the first rule that holds: canceled, finished, on hold, started, blocked (a blocker exists), scheduled (its available date is after today), otherwise ready.
+- `availableDate(dates: readonly (string | null)[]): string | null`: A task's available date: the latest of the dates given (its job's start, its own start, its appointment's day), or null when none is.
+- `type BlockerKind = "dependency" | "material" | "approval" | "payment" | "appointment"`: What a blocked task waits for.
+- `interface Blocker`: One reason a task can't be done yet, shown to staff and to the client with what it waits for.
+- `type TaskState = "canceled" | "finished" | "on-hold" | "started" | "blocked" | "scheduled" | "ready"`: A task's state, computed from its facts.
+- `type OpenTaskState = Exclude<TaskState, "canceled" | "finished">`: The states of an open task: one that is neither finished nor canceled.
+- `interface TaskFacts`: The facts a task's state is read from.
+
+### `@sharadox/work-web-library/task-state-read`
+
+- `readAllTaskBlockers(database: Kysely<WorkDatabase>, taskIds: readonly string[], readOutsideBlockers: OutsideBlockersRead | undefined): Promise<Map<string, Blocker[]>>`: Every blocker of the tasks given, by task id: the work's (`readTaskBlockers`), then the other libraries' (`readOutsideBlockers`).
+- `readOutsideTaskDates(database: Kysely<WorkDatabase>, taskIds: readonly string[], readOutsideDates: OutsideDatesRead | undefined): Promise<Map<string, string>>`: The other libraries' dates of the tasks given (`readOutsideDates`), or none.
+- `readTaskStates(database: Kysely<WorkDatabase>, taskIds: readonly string[], options: TaskOptions): Promise<Map<string, TaskStatus>>`: Each task's state (`readTaskState`) with its blockers and available date, by task id, for the tasks given that exist: its facts, the work's and the other libraries' blockers, and the latest of its job's start, its own start and its outside date (an appointment's day), today being the options' day in the company's time zone.
+- `type OutsideBlockersRead = (database: Kysely<WorkDatabase>, taskIds: readonly string[]) => Promise<Map<string, readonly Blocker[]>>`: Reads other libraries' blockers (materials, payments, appointments) of the tasks given, by task id.
+- `type OutsideDatesRead = (database: Kysely<WorkDatabase>, taskIds: readonly string[]) => Promise<Map<string, string>>`: Reads other libraries' dates (an appointment's day, `yyyy-mm-dd`) of the tasks given, by task id.
+- `interface TaskOptions extends WorkOptions`: What the task functions need: the work's options and what other libraries know about tasks.
+- `interface TaskStatus`: A task's state with what it was read from.
+
+### `@sharadox/work-web-library/task-summary-read`
+
+- `readTaskSummaries(database: Kysely<WorkDatabase>, taskIds: readonly string[], options: TaskOptions): Promise<TaskSummary[]>`: The tasks given as lists show them (`TaskSummary`: state, blockers, dates, priority, assignees, dependencies), in the order given, those that aren't there left out.
+
+### `@sharadox/work-web-library/task-timer-start`
+
+- `startTaskTimer(transaction: Kysely<WorkDatabase>, properties: { taskId: string; accountId: string }, options: Pick<WorkOptions, "now">): Promise<void>`: Starts the timer of the person who starts (or resumes) a task, inside that transition's transaction: the staff member linked to the Account gets a running time entry on the task from now, so the Time per Person and profit reports count the work without a separate timer.
+
+### `@sharadox/work-web-library/task-transition`
+
+- `TASK_TRANSITIONS: { start; finish; hold; resume; reopen; cancel }`: The states each transition is allowed from.
+- `checkTaskTransition(state: TaskState, transition: TaskTransition): TaskTransitionRefusal | null`: Whether a transition is allowed from a task's state: null when it is, else why not.
+- `type TaskTransition = "start" | "finish" | "hold" | "resume" | "reopen" | "cancel"`: What can be done to a task.
+- `type TaskTransitionRefusal = "task-canceled" | "task-finished" | "task-started" | "task-blocked" | "task-scheduled" | "task-on-hold" | "task-not-finished" | "task-not-on-hold"`: Why a transition is refused, named after the state in the way: `task-canceled`, `task-finished`, `task-started`, `task-blocked`, `task-scheduled`, `task-on-hold`; `task-not-finished` (reopen), `task-not-on-hold` (resume).
+
+### `@sharadox/work-web-library/task-transition-run`
+
+- `interface TransitionTask extends TaskStatus`: The task a transition is about, as `write` gets it.
+- `runTaskTransition(database: Kysely<WorkDatabase>, taskId: string, transition: TaskTransition, options: TaskOptions, write: (transaction: Kysely<WorkDatabase>, task: TransitionTask) => Promise<Result>): Promise<Result>`: Runs one transition of a task in a transaction: locks the task, reads its state (`readTaskStates`), refuses with `checkTaskTransition`'s identifier when the transition isn't allowed, then lets `write` record its facts.
+
+### `@sharadox/work-web-library/task-unassign`
+
+- `unassignTask(database: Kysely<WorkDatabase>, properties: { taskId: string; accountId: string }): Promise<void>`: Takes an Account off a task's assignees; one not assigned changes nothing.
+
+### `@sharadox/work-web-library/terms-version-create`
+
+- `createTermsVersion(database: Kysely<WorkDatabase>, properties: TermsVersionInput): Promise<string>`: Records a version of the quotation terms in one language (its PDF is a file-web-library file, named by id, and its SHA-256), returning its id.
+- `interface TermsVersionInput`: A version of the quotation terms in one language.
+- `interface TermsVersion extends TermsVersionInput`: A recorded terms version.
+
+### `@sharadox/work-web-library/terms-version-list`
+
+- `listTermsVersions(database: Kysely<WorkDatabase>, properties?: { localeIdentifier?: string }): Promise<TermsVersion[]>`: Every recorded terms version, oldest first, or only those of one language.
+
+### `@sharadox/work-web-library/test-approval-data`
+
+- `createTestApprovalJob(database: Kysely<WorkDatabase>, properties?: TestApprovalJobOptions): Promise<TestApprovalJob>`: Makes a job for approval and change order tests, straight in the tables (from the shared test fixtures): a tax rate (23%), an item type with a base price (€100) and one without, a task type, two priced items (2 × €50 and 1 × €30) with one task each, a job task, and an accepted quotation (unless `accepted: false`); `canceled: true` cancels the job.
+- `interface TestApprovalJobOptions`: How `createTestApprovalJob` makes its job.
+- `interface TestApprovalJob`: The rows `createTestApprovalJob` made.
+
+### `@sharadox/work-web-library/test-job-fixture`
+
+- `type QuotationFact = "sent" | "accepted" | "declined" | "expired" | "withdrawn"`: A quotation's facts, as tests set them.
+- `type TaskFact = "started" | "finished" | "canceled"`: A task's facts, as tests set them.
+- `type TestUnit = "piece" | "meter" | "square-meter"`: An item type's unit, as tests name it.
+- `type TestDiscount = { description: string; basisPoints: number } | { description: string; amount: number }`: A discount for a test: a percentage (basis points) or an amount (minor units).
+- `addTestTaxRate(database: Kysely<WorkDatabase>, basisPoints?: number): Promise<string>`: The id of the tax rate with these basis points (`rate-<basis points>`), made when missing, for tests.
+- `addTestItemType(database: Kysely<WorkDatabase>, properties: { taxRateId: string; unit?: TestUnit; withdrawal?: "service" | "standard" | "excluded"; basePrice?: number | null }): Promise<string>`: Adds an item type (a new identifier) of a tax rate, a unit (`piece` unless told), a withdrawal case (`excluded` unless told) and a base price when given, for tests.
+- `addTestDiscount(database: Kysely<WorkDatabase>, discount: TestDiscount, target: { item_id: string } | { job_id: string }): Promise<string>`: Adds a discount on an item (`item_id`) or on a job (`job_id`), of its kind, for tests.
+- `addTestQuotation(database: Kysely<WorkDatabase>, jobId: string, facts?: readonly QuotationFact[]): Promise<string>`: Adds a quotation to a job with the facts given (written directly, without the quotation functions), for tests of what a job's quotations change.
+- `addTestTask(database: Kysely<WorkDatabase>, target: { jobId: string } | { itemId: string }, taskTypeId: string, facts?: readonly TaskFact[]): Promise<string>`: Adds a task to a job (`jobId`: a job-level task) or to an item (`itemId`) of a task type, with the facts given, written directly, for tests.
+- `addTestApproval(database: Kysely<WorkDatabase>, jobId: string, properties?: { sent?: boolean; approved?: boolean }): Promise<string>`: Adds an approval of a job (a material approval), sent when asked, for tests.
+
+### `@sharadox/work-web-library/test-quotation`
+
+- `createTestQuotation(database: Kysely<WorkDatabase>, options: WorkOptions, properties?: TestQuotationInput): Promise<TestQuotation>`: Freezes a quotation for the quotation tests: of a new job with one priced item (or the job given), with terms and a PDF unless asked not to, and sent when asked (its fact written directly).
+- `interface TestQuotationInput`: How far a test quotation goes.
+- `interface TestQuotation`: A test quotation's ids and proofs.
+
+### `@sharadox/work-web-library/test-quotation-job`
+
+- `createTestQuotationJob(database: Kysely<WorkDatabase>, properties: TestJobInput): Promise<TestJob>`: Makes a job with its items, prices, units, discounts and facts directly in the tables, for the quotation and total tests (an item type per item, tax rates by basis points).
+- `other TestDiscount`
+- `interface TestItem`: An item for a test job.
+- `interface TestJobInput`: What a test job is made of.
+- `interface TestJob`: A test job's ids.
+
+### `@sharadox/work-web-library/test-terms-version`
+
+- `createTestTermsVersion(database: Kysely<WorkDatabase>): Promise<{ termsVersionId: string; sha256: string }>`: Makes a terms version (its file an id only), for the quotation tests: its id and its SHA-256.
+
+### `@sharadox/work-web-library/test-work-database`
+
+- `createTestWorkDatabase(): Promise<TestWorkDatabase>`: A Postgres in memory (PGlite) with the work's tables migrated into `platform`, the connection looking there first, and stand-ins for the account system's `account.account`, `account.role` and `account.application_account` (an id each): for this library's tests, and for any application's tests of work without the account system.
+- `interface TestWorkDatabase extends MemoryDatabase<WorkDatabase>`: A migrated work database in memory, with stand-ins for the account system's tables.
+
+### `@sharadox/work-web-library/time-by-person-read`
+
+- `readTimeByPerson(database: Kysely<WorkDatabase>, properties: { from: string; to: string }, options: Pick<WorkOptions, "currency" | "timeZone" | "now">): Promise<TimeReport>`: The Time per Person report: every time entry starting on the days from `from` to `to` (`yyyy-mm-dd`, inclusive, in the company's time zone; an entry counts whole on the day it starts), per staff member (in alphabetical order) and in total: the minutes, the part on labor task types, the cost of every minute and the cost of the labor part, each at the hourly cost of each entry's day (minutes without one in `uncostedMinutes`), by `costTime`'s one rule: a person's cost is the exact sum of minutes × hourly cost ÷ 60, rounded once (half up).
+
+### `@sharadox/work-web-library/time-cost`
+
+- `costTime(database: Kysely<WorkDatabase>, entries: readonly TimeEntry[], properties: Pick<WorkOptions, "currency" | "timeZone">): Promise<TimeCostLine[]>`: What time entries cost, per staff member (in alphabetical order of their names): each entry at the hourly cost effective on the day it starts (the latest `effective_from` on or before it, in the company's time zone); an entry on a day before any hourly cost counts in `uncostedMinutes` instead.
+- `interface TimeCostLine`: One staff member's time and what it cost.
+- `interface JobLabor`: The labor on a job: the time on its tasks whose task type counts as labor, per staff member and in total.
+- `interface TimeReportLine extends TimeCostLine`: One staff member's line in the Time per Person report.
+- `interface TimeReport`: The Time per Person report: every entry starting on the days from `from` to `to`, per staff member and in total.
+
+### `@sharadox/work-web-library/time-entry`
+
+- `TIME_ENTRY_MINUTES_MAXIMUM: 1440`: The most minutes one time entry typed in may have (a day).
+- `TIME_ENTRY_START: RawBuilder<Date>`: An entry's start: the start typed in, or when its timer started.
+- `selectTimeEntries(database: Kysely<WorkDatabase>): SelectQueryBuilder<{ approval: ApprovalTable; tax_rate: TaxRateTable; task_type: IdentifiedTable; task_type_role: TaskTypeRoleTable; task_type_duration: TaskTyp…`: The query reading time entries (with their task's job, their staff member's name, and whether they are typed in, ended, running or labor), for the time functions to narrow and turn into `TimeEntry`s with `toTimeEntry`.
+- `interface TimeEntryRow`: A row of `selectTimeEntries`.
+- `toTimeEntry(row: TimeEntryRow, now: Date): TimeEntry`: A row of `selectTimeEntries` as a `TimeEntry`, its minutes counted up to `now` while running.
+- `readTimeEntry(database: Kysely<WorkDatabase>, timeEntryId: string, now: Date): Promise<TimeEntry | null>`: One time entry, or null.
+- `isTaskClosed(database: Kysely<WorkDatabase>, taskId: string): Promise<boolean>`: Whether a task is finished or canceled (no timer starts on it).
+- `lockStaffMember(database: Kysely<WorkDatabase>, staffMemberId: string): Promise<void>`: Locks a staff member's row (so their timers start and stop one at a time), or throws `WorkRefusal("staff-member-missing")`.
+- `lockTask(database: Kysely<WorkDatabase>, taskId: string): Promise<void>`: Locks a task's row against being finished or canceled meanwhile, or throws `WorkRefusal("task-missing")`.
+- `checkManualTime(startedAt: Date, minutes: number, now: Date): void`: The minutes of an entry typed in, checked: whole, from 1 to 1440, ending no later than now.
+- `interface TimeEntry`: Who worked on a task, from when, for how long: recorded by the timer or typed in afterwards.
+- `interface TimeEntryFilter`: Which time entries a list holds: every filter given must match.
+
+### `@sharadox/work-web-library/time-entry-create`
+
+- `createManualTimeEntry(database: Kysely<WorkDatabase>, properties: { taskId: string; staffMemberId: string; startedAt: Date; minutes: number }, options: Pick<WorkOptions, "now">): Promise<string>`: Types in time worked afterwards (`minutes` from `startedAt`), on any task, finished ones included, and returns the time entry's id.
+
+### `@sharadox/work-web-library/time-entry-delete`
+
+- `deleteTimeEntry(database: Kysely<WorkDatabase>, timeEntryId: string): Promise<void>`: Deletes a time entry (a running one stops counting with it).
+
+### `@sharadox/work-web-library/time-entry-list`
+
+- `listTimeEntries(database: Kysely<WorkDatabase>, properties: TimeEntryFilter, options: Pick<WorkOptions, "now" | "timeZone">): Promise<TimeEntry[]>`: The time entries matching every filter given (a task, a job, a staff member, the days in the company's time zone they start on), the latest start first, each with its minutes (up to now for running ones).
+
+### `@sharadox/work-web-library/time-entry-start`
+
+- `startTimeEntry(database: Kysely<WorkDatabase>, properties: { taskId: string; staffMemberId: string }, options: Pick<WorkOptions, "now">): Promise<string>`: Starts a staff member's timer on a task, now, and returns the time entry's id.
+
+### `@sharadox/work-web-library/time-entry-stop`
+
+- `stopTimeEntry(database: Kysely<WorkDatabase>, properties: { staffMemberId: string }, options: Pick<WorkOptions, "now">): Promise<TimeEntry>`: Stops a staff member's running timer now (just after its start, should the clock be behind it) and returns the ended entry.
+
+### `@sharadox/work-web-library/time-entry-update`
+
+- `updateTimeEntry(database: Kysely<WorkDatabase>, properties: { timeEntryId: string; startedAt?: Date; minutes?: number; endedAt?: Date }, options: Pick<WorkOptions, "now">): Promise<void>`: Corrects a time entry: one typed in gets a new start, new minutes or both; a timed one that ended gets a new end; a running one changes only by stopping.
+
+### `@sharadox/work-web-library/time-operation`
+
+- `createTimeOperations(options: WorkOptions): { time-entry-start; time-entry-stop; time-entry-create; time-entry-update; time-entry-delete; time-entry-list; time-entry-running-read; staff-list; … 8 more }`: The time and staff operations, each declared once for an application's operation registry (its API routes, server actions, OpenAPI and `llms.txt`): `time-entry-start`, `time-entry-stop`, `time-entry-create`, `time-entry-update`, `time-entry-delete`, `time-entry-list`, `time-entry-running-read` (the caller's own timer: their Account comes from the trusted context) (the `time-entry` Action; a person's own entries need only `assigned-task:write`, which the application checks with `readAccountStaffMember`), `staff-list`, `staff-read`, `staff-create`, `staff-update`, `staff-link`, `staff-unlink`, `staff-hourly-cost-set` (the `staff` Action, which has only read and write), `report-time-read` and `job-labor-read` (the `report` Action).
+
+### `@sharadox/work-web-library/value-check`
+
+- `IDENTIFIER_PATTERN: RegExp`: A kebab-case identifier or key, as every configuration row has.
+- `checkText(value: string, maximum: number, reason: string): string`: A text a person typed, trimmed, refused with `reason` when empty or over `maximum` characters.
+- `checkDate(value: string): string`: A date written `yyyy-mm-dd` that exists in the calendar; refused as `date-invalid` otherwise.
+- `checkPriority(value: number): number`: A priority: any whole number a Postgres `integer` holds (higher comes first); refused as `priority-invalid`.
+- `checkAmount(value: number, reason: string, minimum?: number): number`: An amount in minor units: a safe whole number, at least `minimum` (0 unless told); refused with `reason`.
+- `checkQuantity(quantity: number): number`: A quantity an item may have: above 0, at most 999,999,999, with at most 3 decimals; refused as `quantity-invalid`.
+
+### `@sharadox/work-web-library/work`
+
+- `TITLE_MAXIMUM_LENGTH: 200`: The longest job title, approval title or discount description.
+- `DESCRIPTION_MAXIMUM_LENGTH: 2000`: The longest item description.
+- `NOTE_MAXIMUM_LENGTH: 10000`: The longest note (a job's, a task's) or approval description.
+- `REASON_MAXIMUM_LENGTH: 2000`: The longest reason (canceling, holding, reopening, declining, rejecting).
+- `QUANTITY_MAXIMUM: 999999999`: The largest quantity an item may have (`numeric(12, 3)`).
+- `EXAMPLE_WORK_OPTIONS: WorkOptions`: Starting options for tests and examples: euros, prices with tax, Lisbon, numbers like `J-2027-0001` and `Q-2027-0001`.
+- `currentTime(options: Pick<WorkOptions, "now">): Date`: The current instant for these options.
+- `currentDay(options: Pick<WorkOptions, "now" | "timeZone">): string`: Today's date (`yyyy-mm-dd`) in the company's time zone, by the options' clock.
+- `interface NumberFormat`: How a display number is written: `LPD-2027-0001` (prefix, year, four digits) or `53` (no prefix, no year).
+- `interface WorkOptions`: What the work functions need to know about the company: its money, its clock and its numbering.
+
+### `@sharadox/work-web-library/work-configuration-example`
+
+- `EXAMPLE_WORK_CONFIGURATION: WorkConfiguration`: A small configuration for tests and examples: two tax rates, three task types (performed by the Roles `workshop` and `installer`), a curtain with a base price and three ordered tasks, a service without one, and two job tasks.
+
+### `@sharadox/work-web-library/work-configuration-read`
+
+- `readWorkConfiguration(database: Kysely<WorkDatabase>, properties: { currency: string; roleIds?: Readonly<Record<string, string>> }): Promise<WorkConfiguration>`: Reads the configuration the work keeps, every row as it stands (also those kept after being left out), each list in the order its rows were made (templates in their positions): the shape `writeWorkConfiguration` takes, with each item type's tax rate named, flags only when set, and each task type's Roles named through `roleIds`, in alphabetical order (an id no identifier maps to stays an id).
+
+### `@sharadox/work-web-library/work-configuration-write`
+
+- `UNIT_TABLES: { unit: "item_type_unit_piece"; meter: "item_type_unit_meter"; square-meter: "item_type_unit_square_meter" }`: Each unit's presence table.
+- `WITHDRAWAL_TABLES: { excluded-personalized: "item_type_withdrawal_excluded"; service: "item_type_withdrawal_service"; standard: "item_type_withdrawal_standard" }`: Each withdrawal case's presence table.
+- `TASK_TYPE_MARKS: { visit: "task_type_visit"; beforeAcceptance: "task_type_before_acceptance"; labor: "task_type_labor" }`: The task types' presence tables holding only the mark, and the field each comes from.
+- `writeWorkConfiguration(database: Database, configuration: WorkConfiguration, properties: WorkConfigurationWriteOptions): Promise<WorkConfigurationWritten>`: Writes a company's declared configuration (its tax rates, task types with their Roles, item types with their prices, units, withdrawal cases and task templates, and job-level tasks) into the configuration tables, all or nothing: each row is added or updated by its identifier (a template by its key), lists keep their order as positions, and dependencies, Roles and marks become exactly what is declared.
+- `type ItemUnit = "unit" | "meter" | "square-meter"`: The unit an item type's quantity is counted in.
+- `type ItemWithdrawal = "excluded-personalized" | "service" | "standard"`: Which withdrawal case an item type falls under (made to measure, a service, or the standard 14 days).
+- `interface TaxRateConfiguration`: A tax rate by identifier (`standard-23` → 2300 basis points).
+- `interface TaskTypeConfiguration`: A kind of task, the Roles performing it (their identifiers) and what it needs.
+- `interface TaskTemplateConfiguration`: One task an item of a type gets, by key, after the tasks named in `after` (keys of the same item type).
+- `interface ItemTypeConfiguration`: A kind of item: its base price, unit, tax rate (the default one when left out), withdrawal case and tasks.
+- `interface JobTaskConfiguration`: A job-level task (collection, delivery, installation), after every item is done or after other job tasks.
+- `interface WorkConfiguration`: The part of a company's configuration the work keeps (the platform's `PlatformConfiguration` fields `taxRates`, `taskTypes`, `itemTypes` and `jobTasks`, and the company's `defaultTaxRate`).
+- `type KeptTable = "tax_rate" | "task_type" | "item_type" | "task_template" | "job_task_template"`: The configuration tables whose rows can be kept after being left out.
+- `interface KeptRow`: A row left out of the configuration but kept because other rows still need it (`item-type/key` for templates).
+- `interface WorkConfigurationWritten`: What writing a configuration answers: the rows it couldn't delete, for the platform to mark retired.
+- `interface WorkConfigurationWriteOptions`: How `writeWorkConfiguration` reads the task types' Roles: each Role identifier's id in the account system.
+
+### `@sharadox/work-web-library/work-database`
+
+- `interface AuditColumns`: The four audit columns every table has, kept by the audit trigger.
+- `interface Row extends AuditColumns`: A row's own id: a UUIDv7 the database makes unless given.
+- `type DateColumn = ColumnType<Date | string, string, string>`: A date column: written `yyyy-mm-dd`; read it with `to_char(…, 'YYYY-MM-DD')` (drivers differ).
+- `type AmountColumn = ColumnType<string | number, number | string, number | string>`: An amount in minor units, Postgres `bigint`: read as text or a number depending on the driver (`Number()` it).
+- `type QuantityColumn = ColumnType<string | number, number | string, number | string>`: A quantity, `numeric(12, 3)`: read as text, written as a number or text.
+- `interface IdentifiedTable extends Row`: A configuration row with its kebab-case identifier.
+- `interface TaskTypeMark extends Row`: Presence tables holding only the thing they mark.
+- `interface ItemTypeMark extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface JobTaskTemplateMark extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface JobMark extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ItemMark extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface DiscountMark extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface QuotationMark extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface QuotationLineMark extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface QuotationAcceptedMark extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TaskMark extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ApprovalMark extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ChangeOrderMark extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ChangeOrderAppliedTotalTable extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TimeEntryMark extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface PersonCopy`: Who a proof names, copied at that moment.
+- `interface TaxRateTable extends IdentifiedTable`: A configuration row with its kebab-case identifier.
+- `interface TaskTypeRoleTable extends TaskTypeMark`: Presence tables holding only the thing they mark.
+- `interface TaskTypeDurationTable extends TaskTypeMark`: Presence tables holding only the thing they mark.
+- `interface ItemTypeTable extends IdentifiedTable`: A configuration row with its kebab-case identifier.
+- `interface ItemTypeBasePriceTable extends ItemTypeMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TaskTemplateTable extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TaskTemplateDependencyTable extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface JobTaskTemplateTable extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface JobTaskTemplateDependencyTable extends JobTaskTemplateMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TermsVersionTable extends IdentifiedTable`: A configuration row with its kebab-case identifier.
+- `interface SequenceTable extends IdentifiedTable`: A configuration row with its kebab-case identifier.
+- `interface StaffMemberTable extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface StaffMemberAccountTable extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface StaffMemberHourlyCostTable extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface JobTable extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface JobNoteTable extends JobMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface JobAddressTable extends JobMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface JobPriorityTable extends JobMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface JobStartTable extends JobMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface JobDeadlineTable extends JobMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface JobFinishEstimateManualTable extends JobMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface JobCanceledTable extends JobMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ItemTable extends JobMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ItemPriceTable extends ItemMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ItemLabelTable extends ItemMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface DiscountTable extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface DiscountItemTable extends DiscountMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface DiscountJobTable extends DiscountMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface DiscountPercentageTable extends DiscountMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface DiscountAmountTable extends DiscountMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface QuotationTable extends JobMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface QuotationTaxTable extends QuotationMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface QuotationLineTable extends QuotationMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface QuotationLineDiscountTable extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface QuotationDiscountTable extends QuotationMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface QuotationFileTable extends QuotationMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface QuotationTermsTable extends QuotationMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface QuotationViewedTable extends QuotationMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface QuotationAcceptedTable extends QuotationMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface QuotationAcceptedByTable extends QuotationAcceptedMark, PersonCopy`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface QuotationAcceptedAccountTable extends QuotationAcceptedMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface QuotationDeclinedReasonTable extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TaskTable extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TaskItemTable extends TaskMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TaskJobTable extends TaskMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TaskNoteTable extends TaskMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TaskTemplateOriginTable extends TaskMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TaskJobTemplateOriginTable extends TaskMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TaskDependencyTable extends TaskMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TaskPriorityTable extends TaskMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TaskStartTable extends TaskMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TaskDeadlineTable extends TaskMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TaskAssigneeTable extends TaskMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TaskReasonTable extends TaskMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ApprovalTable extends JobMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ApprovalDescriptionTable extends ApprovalMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ApprovalItemTable extends ApprovalMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ApprovalBlocksTaskTable extends ApprovalMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ApprovalApprovedTable extends ApprovalMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ApprovalApprovedMark extends Row`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ApprovalApprovedByTable extends ApprovalApprovedMark, PersonCopy`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ApprovalApprovedAccountTable extends ApprovalApprovedMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ApprovalRejectedTable extends ApprovalMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ChangeOrderTable extends JobMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ChangeOrderApprovalTable extends ChangeOrderMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ChangeOrderItemTable extends ChangeOrderMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface ChangeOrderPriceChangedTable extends ChangeOrderItemTable`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TimeEntryTable extends TaskMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TimeEntryEndTable extends TimeEntryMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TimeEntryRunningTable extends TimeEntryMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface TimeEntryManualTable extends TimeEntryMark`: A row's own id: a UUIDv7 the database makes unless given.
+- `interface WorkDatabase`: Every work table, as Kysely sees the schema (with the schema first in the search path).
+
+### `@sharadox/work-web-library/work-error-translate`
+
+- `translateDatabaseErrors(work: () => Promise<Result>, reasons: Readonly<Record<string, string>>): Promise<Result>`: Runs `work`, turning the database errors it expects (by SQLSTATE code: `23505` a unique key, `23514` a check or a trigger's refusal…) into a `WorkRefusal` with the reason given and `databaseErrorCode` in its detail; every other error is passed on as it is.
+
+### `@sharadox/work-web-library/work-estimate`
+
+- `estimateWork(database: Kysely<WorkDatabase>, properties: { workers: readonly Worker[] }, options: FeedOptions): Promise<Estimate>`: When every accepted job is expected to be done (`estimateJobs` over the open tasks of accepted jobs from `readFeedTasks`), with the workers the platform gives (each Account with its Roles and absences), the company's workdays and hours, from today in its time zone.
+
+### `@sharadox/work-web-library/work-migrate`
+
+- `migrateWork(database: Kysely<Schema>, options?: WorkMigrationOptions): Promise<string[]>`: Brings the work's tables up to date in their schema (`platform` unless told; made when missing): forward only, in one transaction behind a lock, refusing an edited or removed migration, recorded in `<schema>.work_migration`.
+
+### `@sharadox/work-web-library/work-migration`
+
+- `WORK_MIGRATION_TABLE: "work_migration"`: The table that records which work migrations a database has applied, in the work's schema.
+- `WORK_TABLES: readonly ["tax_rate", "task_type", "task_type_role", "task_type_duration", "task_type_visit", "task_type_before_acceptance", "task_type_labor", "task_type_gate_…`: Every table the work migrations make (besides the migration records).
+- `WORK_OUTSIDE_REFERENCES: readonly WorkOutsideReference[]`: The columns naming another library's things by id, without a foreign key, so this library depends on no other domain library: an application composing them (the platform's link migrations) adds the keys.
+- `createWorkMigrations(properties?: WorkMigrationOptions): Migration[]`: work-web-library's migrations, forward only, for `migrate` (or `migrateWork`, which runs them in the right schema): the work's tables in `schema` (`platform` unless told), acceptances, approvals, assignees and staff links referencing `accountTable` (`account.account`), task types' performers `roleTable` (`account.role`), and the audit columns `actorTable` (`account.application_account`), with the actor setting `<schema>.actor`.
+- `interface WorkMigrationOptions`: Where work-web-library's tables go, and what they reference outside it.
+- `interface WorkOutsideReference`: A column naming a thing of another library, which an application composing both may give a foreign key.
+
+### `@sharadox/work-web-library/work-operation`
+
+- `declareOperation(declared: WorkOperation<Input, Output>): WorkOperation<Input, Output>`: Declares one operation, keeping its input and output types.
+- `type WorkOperationWay = "create" | "read" | "write" | "delete"`: The four ways of an Action in the account system.
+- `interface WorkOperation`: One operation an API (and an agent) can call, declared once: its name (`<object>-<verb>`, served at `/api/<object>/<verb>`), the way of the Action it needs (the application picks the Action: `job`, `quotation`, `item`, `task`, `assigned-task`, `priority`, `price`, `approval`, `time-entry`, `staff`, `configuration`, or a client's `own-work`), what it does, its input and output schemas, and what runs it with the parsed input and the trusted context.
+
+### `@sharadox/work-web-library/work-operation-create`
+
+- `createWorkOperations(options: WorkOperationsOptions): { approval-list; approval-read; approval-create; approval-update; approval-send; approval-withdraw; approval-approve; approval-reject; … 76 more }`: Every work operation in one registry, for an application's API routes, server actions, OpenAPI and `llms.txt`: the job and configuration operations (`createJobOperations`), the quotations' (`createQuotationOperations`), the tasks' and the feed's (`createTaskOperations`), the approvals' and change orders' (`createApprovalOperations`) and the time and staff ones (`createTimeOperations`), each under its own name (no two share one).
+- `interface WorkOperationsOptions extends JobOperationOptions, QuotationOperationOptions, TaskOperationOptions, Pick<ChangeOrderApplyOptions, "onApplied">`: What every work operation needs at once: the job, quotation, task, approval and time operations' options.
+
+### `@sharadox/work-web-library/work-refusal`
+
+- `class WorkRefusal extends Error`: What a work function throws when it refuses: an expected answer for the caller (an API's 400 or 409, a screen's notification), never a crash.
+- `isWorkRefusal(error: unknown): error is WorkRefusal<string>`: Whether something thrown is a `WorkRefusal`.
+- `type WorkRefusalDetail = Readonly<Record<string, string | number | boolean | null | readonly string[]>>`: What a refusal says beside its reason: the things it is about (a blocking task, a state).
+
+### `@sharadox/work-web-library/work-words`
+
+- `WORK_WORDS: { common; feed; timer; job; quotation; approval; unit; blocker; … 6 more }`: Every word of the work screens, in English and European Portuguese: Title Case for labels, buttons and headings (Portuguese with its small words in lowercase), sentences for the rest.
+- `say(text: WorkText, locale: WorkLocale): string`: A text in the locale.
+- `explainWorkRefusal(properties: { reason: string }, locale: WorkLocale): string`: The words of a refusal's reason (a work function's), the reason itself when the application already put it in words (anything but a kebab-case identifier: a sentence), or else the generic "That didn't work".
+- `localeTag(locale: WorkLocale): string`: The locale's language tag, for the pieces that take one (`MoneyField`, `NumberField`).
+- `writeMoney(money: Money, locale: WorkLocale): string`: An amount written the locale's way.
+- `writeDay(day: string, locale: WorkLocale): string`: A day (`yyyy-mm-dd`) written the locale's way, as the calendar day it is.
+- `writeQuantity(quantity: string | number, unit: "unit" | "meter" | "square-meter" | "piece", locale: WorkLocale): string`: A quantity with its unit, written the locale's way.
+- `writeRate(basisPoints: number, locale: WorkLocale): string`: A rate in basis points as a percentage, written the locale's way.
+- `STATE_TONES: { task; item; job; quotation; approval }`: The tone each state's badge has.
+- `type WorkLocale = "en" | "pt"`: The languages the work screens speak.
+- `type WorkText = Record<WorkLocale, string>`: One text in every language of the screens.
+
+### `@sharadox/work-web-library/workday`
+
+- `WORKDAY_MINUTES: 480`: The minutes of a workday when counting durations: 8 hours.
+- `isWorkday(date: string, workdays: readonly Weekday[]): boolean`: Whether a date (`yyyy-mm-dd`) falls on one of the company's workdays.
+- `addWorkdays(date: string, count: number, workdays: readonly Weekday[]): string`: The date `count` workdays after a date (before it when negative); 0 keeps the date, workday or not.
+- `subtractWorkdays(date: string, count: number, workdays: readonly Weekday[]): string`: The date `count` workdays before a date.
+- `nextWorkday(date: string, workdays: readonly Weekday[]): string`: The first workday on or after a date: the date itself when it is one.
+- `durationWorkdays(minutes: number): number`: A duration in workdays of 8 hours, rounded up; 0 for none.
