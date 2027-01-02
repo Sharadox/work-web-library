@@ -4,7 +4,7 @@ on:
   push:
     branches: ["**"]
   pull_request:
-    branches: [index, development]
+    branches: [index, development, human.development, artificial-intelligence.development]
   workflow_dispatch:
 env: { DO_NOT_TRACK: "1", NEXT_TELEMETRY_DISABLED: "1", TURBO_TELEMETRY_DISABLED: "1", VERCEL_TELEMETRY_DISABLED: "1" }
 concurrency: { group: "${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}", cancel-in-progress: true }
@@ -14,14 +14,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - uses: Sharadox/git-hub-action-library/branch-flow@4a8e3db378d44ae53b7096265d710d17086bc9d4
+      - uses: Sharadox/git-hub-action-library/branch-flow@dd67292354738a51139ddfbacd2464ed25c4a7a3
   verify:
     name: Verify
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: Sharadox/git-hub-action-library/verify@4a8e3db378d44ae53b7096265d710d17086bc9d4
+      - uses: Sharadox/git-hub-action-library/verify@dd67292354738a51139ddfbacd2464ed25c4a7a3
         with:
           tasks: format:check lint type-check test:unit test:benchmark build
           turborepo-token: ${{ secrets.TURBOREPO_TOKEN }}
