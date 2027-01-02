@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: Sharadox/git-hub-action-library/publish@dd67292354738a51139ddfbacd2464ed25c4a7a3
+      - uses: Sharadox/git-hub-action-library/publish@8ac4aeb1c173790a63d50863cb218b7feff72c51
         with:
           tasks: format:check lint type-check test:unit test:benchmark build
           turborepo-token: ${{ secrets.TURBOREPO_TOKEN }}
@@ -29,4 +29,4 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: Sharadox/git-hub-action-library/prerelease-delete@dd67292354738a51139ddfbacd2464ed25c4a7a3
+      - uses: Sharadox/git-hub-action-library/prerelease-delete@8ac4aeb1c173790a63d50863cb218b7feff72c51
